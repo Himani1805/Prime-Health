@@ -5,6 +5,12 @@ import { loginUser } from '../redux/slices/authSlice';
 import { toast } from 'react-toastify';
 import { Lock, Mail, Loader2, Activity } from 'lucide-react';
 
+const DEMO_ACCOUNTS = [
+  { role: 'Admin', email: 'admin@example.com', password: 'Admin@123' },
+  { role: 'Doctor', email: 'doctor@example.com', password: 'Doctor@123' },
+  { role: 'Receptionist', email: 'reception@example.com', password: 'Reception@123' },
+];
+
 const Login = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -22,11 +28,20 @@ const Login = () => {
     }
   }, [token, navigate]);
 
-  const handleSubmit = async (e) => {
+  const handleSubmit = (e) => {
     e.preventDefault();
+    signIn({ email, password });
+  };
 
+  const handleDemoLogin = (account) => {
+    setEmail(account.email);
+    setPassword(account.password);
+    signIn({ email: account.email, password: account.password });
+  };
+
+  const signIn = async (credentials) => {
     // Redux: Dispatch the loginUser action
-    const resultAction = await dispatch(loginUser({ email, password }));
+    const resultAction = await dispatch(loginUser(credentials));
 
     // Check if the action was fulfilled (Success)
     if (loginUser.fulfilled.match(resultAction)) {
@@ -115,6 +130,23 @@ const Login = () => {
               )}
             </button>
           </form>
+
+          <div className="mt-6 rounded-lg bg-teal-50 border border-teal-100 p-4">
+            <p className="text-sm font-medium text-gray-700 text-center mb-3">Try a demo account</p>
+            <div className="flex flex-wrap justify-center gap-2">
+              {DEMO_ACCOUNTS.map((account) => (
+                <button
+                  key={account.email}
+                  type="button"
+                  disabled={loading}
+                  onClick={() => handleDemoLogin(account)}
+                  className="px-3 py-1.5 text-sm font-medium text-teal-700 bg-white border border-teal-300 rounded-lg hover:bg-teal-600 hover:text-white transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
+                >
+                  {account.role}
+                </button>
+              ))}
+            </div>
+          </div>
 
           <div className="mt-6 text-center border-t border-gray-100 pt-4">
             <p className="text-sm text-gray-600">
