@@ -1,136 +1,79 @@
-import React from 'react';
 import { NavLink } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
 import { logout } from '../redux/slices/authSlice';
-import {
-  LayoutDashboard,
-  Users,
-  Calendar,
-  FileText,
-  UserCog,
-  LogOut,
-  Activity,
-  X
-} from 'lucide-react';
+import { can } from '../utils/roles';
+import { LayoutDashboard, Users, Calendar, FileText, UserCog, LogOut, Activity, X } from 'lucide-react';
 
 const Sidebar = ({ isOpen, setIsOpen }) => {
   const dispatch = useDispatch();
   const { user } = useSelector((state) => state.auth);
 
+  const close = () => setIsOpen(false);
   const handleLogout = () => {
     dispatch(logout());
-    setIsOpen(false);
-  };
-
-  const handleLinkClick = () => {
-    setIsOpen(false);
+    close();
   };
 
   const menuItems = [
     { name: 'Dashboard', icon: LayoutDashboard, path: '/dashboard' },
     { name: 'Patients', icon: Users, path: '/dashboard/patients' },
-    { name: 'Appointments', icon: Calendar, path: '/dashboard/appointments' },
+    can(user, 'viewAppointments') && { name: 'Appointments', icon: Calendar, path: '/dashboard/appointments' },
     { name: 'Prescriptions', icon: FileText, path: '/dashboard/prescriptions' },
-  ];
-
-  if (user?.role === 'HOSPITAL_ADMIN' || user?.role === 'SUPER_ADMIN') {
-    menuItems.push({ name: 'Staff', icon: UserCog, path: '/dashboard/staff' });
-  }
+    can(user, 'manageStaff') && { name: 'Staff', icon: UserCog, path: '/dashboard/staff' },
+  ].filter(Boolean);
 
   return (
-    <>
-      {/* Mobile Sidebar */}
-      <div className={`
-        fixed inset-y-0 left-0 z-40 w-64 bg-white border-r border-gray-200 transform transition-transform duration-300 ease-in-out md:hidden
-        ${isOpen ? 'translate-x-0' : '-translate-x-full'}
-      `}>
-        <div className="h-16 flex items-center justify-between px-6 border-b border-gray-100">
-          <div className="flex items-center">
-            <Activity className="h-6 w-6 text-teal-600 mr-2" />
-            <span className="text-xl font-bold text-gray-800">Prime Health</span>
-          </div>
-          <button
-            onClick={() => setIsOpen(false)}
-            className="p-1 text-gray-400 hover:text-gray-600 rounded-lg hover:bg-gray-100 transition-colors"
-          >
-            <X className="h-5 w-5" />
-          </button>
-        </div>
-
-        <nav className="flex-1 overflow-y-auto py-4">
-          <ul className="space-y-1 px-3">
-            {menuItems.map((item) => (
-              <li key={item.name}>
-                <NavLink
-                  to={item.path}
-                  end={item.path === '/dashboard'}
-                  onClick={handleLinkClick}
-                  className={({ isActive }) =>
-                    `flex items-center px-3 py-2.5 rounded-lg transition-colors duration-200 ${isActive
-                      ? 'bg-teal-50 text-teal-700 font-medium'
-                      : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
-                    }`
-                  }
-                >
-                  <item.icon className="h-5 w-5 mr-3" />
-                  {item.name}
-                </NavLink>
-              </li>
-            ))}
-          </ul>
-        </nav>
-
-        <div className="p-4 border-t border-gray-100">
-          <button
-            onClick={handleLogout}
-            className="flex w-full items-center px-3 py-2.5 text-red-600 rounded-lg hover:bg-red-50 transition-colors duration-200 group"
-          >
-            <LogOut className="h-5 w-5 mr-3 group-hover:scale-110 transition-transform" />
-            Logout
-          </button>
-        </div>
-      </div>
-
-      {/* Desktop Sidebar */}
-      <div className="hidden md:flex w-64 bg-white border-r border-gray-200 h-screen fixed left-0 top-0 flex-col z-20">
-        <div className="h-16 flex items-center px-6 border-b border-gray-100">
+    <aside
+      className={`fixed inset-y-0 left-0 z-40 w-64 bg-white border-r border-gray-200 flex flex-col transition-transform duration-300 ease-in-out md:translate-x-0 ${
+        isOpen ? 'translate-x-0' : '-translate-x-full'
+      }`}
+    >
+      <div className="h-16 flex items-center justify-between px-6 border-b border-gray-100 shrink-0">
+        <div className="flex items-center">
           <Activity className="h-6 w-6 text-teal-600 mr-2" />
           <span className="text-xl font-bold text-gray-800">Prime Health</span>
         </div>
-
-        <nav className="flex-1 overflow-y-auto py-4">
-          <ul className="space-y-1 px-3">
-            {menuItems.map((item) => (
-              <li key={item.name}>
-                <NavLink
-                  to={item.path}
-                  end={item.path === '/dashboard'}
-                  className={({ isActive }) =>
-                    `flex items-center px-3 py-2.5 rounded-lg transition-colors duration-200 ${isActive
-                      ? 'bg-teal-50 text-teal-700 font-medium'
-                      : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
-                    }`
-                  }
-                >
-                  <item.icon className="h-5 w-5 mr-3" />
-                  {item.name}
-                </NavLink>
-              </li>
-            ))}
-          </ul>
-        </nav>
-
-        <div className="p-4 border-t border-gray-100">
-          <button
-            onClick={handleLogout}
-            className="flex w-full items-center px-3 py-2.5 text-red-600 rounded-lg hover:bg-red-50 transition-colors duration-200 group"
-          >
-            <LogOut className="h-5 w-5 mr-3 group-hover:scale-110 transition-transform" />
-            Logout
-          </button>
-        </div>
+        <button
+          onClick={close}
+          aria-label="Close menu"
+          className="md:hidden p-1 text-gray-400 hover:text-gray-600 rounded-lg hover:bg-gray-100"
+        >
+          <X className="h-5 w-5" />
+        </button>
       </div>
-    </>
+
+      <nav className="flex-1 overflow-y-auto py-4">
+        <ul className="space-y-1 px-3">
+          {menuItems.map(({ name, icon: Icon, path }) => (
+            <li key={name}>
+              <NavLink
+                to={path}
+                end={path === '/dashboard'}
+                onClick={close}
+                className={({ isActive }) =>
+                  `flex items-center px-3 py-2.5 rounded-lg transition-colors duration-200 ${
+                    isActive ? 'bg-teal-50 text-teal-700 font-medium' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
+                  }`
+                }
+              >
+                <Icon className="h-5 w-5 mr-3" />
+                {name}
+              </NavLink>
+            </li>
+          ))}
+        </ul>
+      </nav>
+
+      <div className="p-4 border-t border-gray-100">
+        <button
+          onClick={handleLogout}
+          className="flex w-full items-center px-3 py-2.5 text-red-600 rounded-lg hover:bg-red-50 transition-colors duration-200"
+        >
+          <LogOut className="h-5 w-5 mr-3" />
+          Logout
+        </button>
+      </div>
+    </aside>
   );
 };
 

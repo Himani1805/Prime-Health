@@ -35,6 +35,6 @@ userRouter.put(
 );
 
 
-userRouter.get('/', protect, authorize('SUPER_ADMIN', 'HOSPITAL_ADMIN', 'DOCTOR', 'RECEPTIONIST'), getUsers);
+userRouter.get('/', authorize('SUPER_ADMIN', 'HOSPITAL_ADMIN', 'DOCTOR', 'RECEPTIONIST'), getUsers);
 
 module.exports = userRouter;

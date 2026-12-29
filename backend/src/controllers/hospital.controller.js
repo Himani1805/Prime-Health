@@ -1,6 +1,8 @@
 const Hospital = require('../models/hospital.model.js');
 const User = require('../models/user.model.js');
 const sendEmail = require('../utils/sendEmail');
+const { frontendUrl } = require('../utils/origins.js');
+const { httpError, text, generatePassword } = require('../utils/helpers.js');
 
 /**
  * @desc    Register a new hospital (Tenant) and auto-create Admin
@@ -9,108 +11,81 @@ const sendEmail = require('../utils/sendEmail');
  */
 exports.registerHospital = async (req, res, next) => {
   try {
-    const { name, address, contactNumber, adminEmail, licenseNumber } = req.body;
+    const body = req.body || {};
+    const name = text(body.name);
+    const address = text(body.address);
+    const contactNumber = text(body.contactNumber);
+    const adminEmail = text(body.adminEmail).toLowerCase();
+    const licenseNumber = text(body.licenseNumber);
+    const chosenPassword = typeof body.password === 'string' ? body.password : '';
 
-    // 1. Validation & Duplicate Check
     if (!name || !address || !contactNumber || !adminEmail || !licenseNumber) {
-      const error = new Error('Please provide all required fields: name, address, contactNumber, adminEmail, licenseNumber');
-      error.statusCode = 400;
-      throw error;
+      throw httpError('Please provide all required fields: name, address, contactNumber, adminEmail, licenseNumber');
+    }
+    if (chosenPassword && chosenPassword.length < 6) throw httpError('Password must be at least 6 characters');
+
+    if (await User.exists({ email: adminEmail })) {
+      throw httpError('A user with this email address already exists.');
+    }
+    if (await Hospital.exists({ $or: [{ licenseNumber }, { adminEmail }] })) {
+      throw httpError('Hospital with this License Number or Admin Email already exists.');
     }
 
-    const existingUser = await User.findOne({ email: adminEmail });
-    if (existingUser) {
-      const error = new Error('A user with this email address already exists.');
-      error.statusCode = 400;
-      throw error;
-    }
-
-    // 2. Check for Duplicates (Hospital Level)
-    const existingHospital = await Hospital.findOne({
-      $or: [{ licenseNumber }, { adminEmail }],
-    });
-
-    if (existingHospital) {
-      const error = new Error('Hospital with this License Number or Admin Email already exists.');
-      error.statusCode = 400;
-      throw error;
-    }
-
-    // 3. Create Tenant (Hospital)
     const hospital = await Hospital.create({
       name,
       address,
       contactNumber,
       adminEmail,
       licenseNumber,
+      status: 'ACTIVE',
     });
 
-    // 4. Auto-Create Hospital Admin User
-    const tempPassword = 'Admin@123'; 
-    // const tempPassword = Math.random().toString(36).slice(-8) + "Aa1@";
-
+    const password = chosenPassword || generatePassword();
     try {
-      // This line caused the error because 'User' was not imported
       await User.create({
         firstName: 'Admin',
-        lastName: hospital.name, 
+        lastName: hospital.name,
         email: adminEmail,
-        password: tempPassword, 
+        password,
         role: 'HOSPITAL_ADMIN',
         tenantId: hospital.tenantId,
         status: 'ACTIVE',
       });
-
-      // 4. SEND EMAIL WITH CREDENTIALS (Async - don't block registration)
-      const message = `
-        Welcome to Prime Health Hospital Management System!
-        
-        Your Hospital has been successfully registered.
-        
-        Here are your Admin Login Credentials:
-        --------------------------------------
-        Hospital/Tenant ID: ${hospital.tenantId}
-        Email: ${adminEmail}
-        Password: ${tempPassword}
-        --------------------------------------
-        
-        Please login and change your password immediately.
-      `;
-
-      // Send email asynchronously without blocking
-      sendEmail({
-        email: adminEmail,
-        subject: 'Prime Health - Hospital Registration Successful',
-        message,
-      }).catch(emailError => {
-        console.error('Email sending failed:', emailError);
-      });
-
     } catch (userError) {
-      // ROLLBACK: If user creation fails, delete the hospital to prevent orphans
       await Hospital.findByIdAndDelete(hospital._id);
-      
-      // Propagate the specific user creation error
-      const error = new Error(`Failed to create Admin User: ${userError.message}`);
-      error.statusCode = 500;
-      throw error;
+      throw userError;
     }
 
-    // 5. Success Response
+    sendEmail({
+      email: adminEmail,
+      subject: 'Prime Health - Hospital Registration Successful',
+      message: `Welcome to Prime Health!\n\n${hospital.name} has been registered.\nTenant ID: ${hospital.tenantId}\nAdmin email: ${adminEmail}\n${chosenPassword ? '' : `Temporary password: ${password}\n`}\nSign in at ${frontendUrl}/login`,
+    }).catch((err) => console.error('Registration email failed:', err.message));
+
     res.status(201).json({
       success: true,
-      message: 'Hospital registered successfully. Login credentials sent to Admin Email.',
+      message: 'Hospital registered successfully.',
       data: {
         hospital,
-        adminCredentials: {
-          email: adminEmail,
-          password: tempPassword, 
-        },
+        adminCredentials: { email: adminEmail, ...(chosenPassword ? {} : { password }) },
       },
     });
-
   } catch (error) {
-    // Pass error to the global error handler middleware
+    next(error);
+  }
+};
+
+/**
+ * @desc    Get the current user's hospital
+ * @route   GET /api/hospitals/me
+ * @access  Private
+ */
+exports.getMyHospital = async (req, res, next) => {
+  try {
+    const hospital = await Hospital.findOne({ tenantId: req.user.tenantId });
+    if (!hospital) throw httpError('Hospital not found', 404);
+    res.status(200).json({ success: true, data: hospital });
+  } catch (error) {
     next(error);
   }
 };

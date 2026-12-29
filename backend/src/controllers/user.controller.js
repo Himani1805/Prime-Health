@@ -1,39 +1,29 @@
 const User = require('../models/user.model.js');
 const sendEmail = require('../utils/sendEmail');
-const { uploadToCloudinary } = require('../config/cloudinary.js');
+const { uploadOptionalImage, uploadToCloudinary } = require('../config/cloudinary.js');
+const { frontendUrl } = require('../utils/origins.js');
+const { httpError, text, generatePassword } = require('../utils/helpers.js');
+
+const STAFF_ROLES = ['HOSPITAL_ADMIN', 'DOCTOR', 'NURSE', 'PHARMACIST', 'RECEPTIONIST'];
+const PUBLIC_FIELDS = '-password -resetPasswordToken -resetPasswordExpire';
+
+const assertStaffRole = (role) => {
+  if (!STAFF_ROLES.includes(role)) throw httpError('Please choose a valid staff role');
+};
 
 exports.createUser = async (req, res, next) => {
   try {
-    const { firstName, lastName, email, role, department } = req.body;
+    const body = req.body || {};
+    const firstName = text(body.firstName);
+    const lastName = text(body.lastName);
+    const email = text(body.email).toLowerCase();
+    const role = text(body.role);
 
-    if (!firstName || !lastName || !email || !role) {
-      const error = new Error('Please provide all required fields');
-      error.statusCode = 400;
-      throw error;
-    }
+    if (!firstName || !lastName || !email || !role) throw httpError('Please provide all required fields');
+    assertStaffRole(role);
+    if (await User.exists({ email })) throw httpError('User with this email already exists');
 
-    const userExists = await User.findOne({ email });
-    if (userExists) {
-      const error = new Error('User with this email already exists');
-      error.statusCode = 400;
-      throw error;
-    }
-
-    let profilePictureUrl = '';
-    if (req.file) {
-      try {
-        const result = await uploadToCloudinary(req.file);
-        profilePictureUrl = result.secure_url;
-      } catch (uploadError) {
-        console.error('Cloudinary upload failed:', uploadError);
-        // Continue creating user without profile picture, or throw error?
-        // Let's log it and continue, or maybe throw. 
-        // For now, let's just log and proceed.
-      }
-    }
-
-    const tempPassword = Math.random().toString(36).slice(-8) + "Aa1@";
-
+    const tempPassword = generatePassword();
     const user = await User.create({
       firstName,
       lastName,
@@ -42,38 +32,21 @@ exports.createUser = async (req, res, next) => {
       role,
       tenantId: req.user.tenantId,
       status: 'ACTIVE',
-      profilePicture: profilePictureUrl,
-      ...(department && { department }),
+      profilePicture: await uploadOptionalImage(req.file),
+      department: text(body.department),
+      phone: text(body.phone),
+      gender: text(body.gender),
     });
 
-    const message = `
-      Hello ${firstName},
-      
-      You have been added to the Prime Health HMS by your administrator.
-      
-      Your Login Credentials:
-      -----------------------
-      Role: ${role}
-      Email: ${email}
-      Password: ${tempPassword}
-      -----------------------
-      
-      Please login and update your profile.
-    `;
-
-    try {
-      await sendEmail({
-        email: user.email,
-        subject: 'Prime Health - Account Created',
-        message,
-      });
-    } catch (err) {
-      console.error('Email failed:', err);
-    }
+    sendEmail({
+      email: user.email,
+      subject: 'Prime Health - Account Created',
+      message: `Hello ${firstName},\n\nYou have been added to Prime Health by your administrator.\n\nRole: ${role}\nEmail: ${email}\nTemporary password: ${tempPassword}\n\nSign in at ${frontendUrl}/login`,
+    }).catch((err) => console.error('Staff email failed:', err.message));
 
     res.status(201).json({
       success: true,
-      message: `User ${role} created successfully. Credentials sent to email.`,
+      message: `User ${role} created successfully.`,
       data: {
         _id: user._id,
         firstName: user.firstName,
@@ -81,11 +54,10 @@ exports.createUser = async (req, res, next) => {
         email: user.email,
         role: user.role,
         tenantId: user.tenantId,
-        tempPassword: tempPassword,
-        profilePicture: user.profilePicture
+        tempPassword,
+        profilePicture: user.profilePicture,
       },
     });
-
   } catch (error) {
     next(error);
   }
@@ -93,37 +65,24 @@ exports.createUser = async (req, res, next) => {
 
 exports.updateProfilePicture = async (req, res, next) => {
   try {
-    if (!req.file) {
-      const error = new Error('Please upload a file');
-      error.statusCode = 400;
-      throw error;
+    if (!req.file) throw httpError('Please upload a file');
+    const isAdmin = ['HOSPITAL_ADMIN', 'SUPER_ADMIN'].includes(req.user.role);
+    if (!isAdmin && String(req.user._id) !== req.params.id) {
+      throw httpError('You can only update your own photo', 403);
     }
+
+    const user = await User.findOne({ _id: req.params.id, tenantId: req.user.tenantId });
+    if (!user) throw httpError('User not found', 404);
 
     const result = await uploadToCloudinary(req.file);
-    const imageUrl = result.secure_url;
-
-    const user = await User.findByIdAndUpdate(
-      req.params.id,
-      { profilePicture: imageUrl },
-      { new: true, runValidators: true }
-    );
-
-    if (!user) {
-        const error = new Error('User not found');
-        error.statusCode = 404;
-        throw error;
-    }
+    user.profilePicture = result.secure_url;
+    await user.save();
 
     res.status(200).json({
       success: true,
       message: 'Profile picture updated successfully',
-      data: {
-        _id: user._id,
-        firstName: user.firstName,
-        profilePicture: user.profilePicture,
-      },
+      data: { _id: user._id, firstName: user.firstName, profilePicture: user.profilePicture },
     });
-
   } catch (error) {
     next(error);
   }
@@ -131,14 +90,11 @@ exports.updateProfilePicture = async (req, res, next) => {
 
 exports.getUsers = async (req, res, next) => {
   try {
-    const { role } = req.query;
     const query = { tenantId: req.user.tenantId };
-    
-    if (role) {
-      query.role = role;
-    }
+    const role = text(req.query.role);
+    if (role) query.role = role;
 
-    const users = await User.find(query).select('-password');
+    const users = await User.find(query).select(PUBLIC_FIELDS).sort({ createdAt: -1 });
     res.status(200).json({ success: true, data: users });
   } catch (error) {
     next(error);
@@ -147,38 +103,36 @@ exports.getUsers = async (req, res, next) => {
 
 exports.updateUser = async (req, res, next) => {
   try {
-    const { firstName, lastName, email, phone, department, role, gender } = req.body;
-    
-    let updateData = {
-      firstName,
-      lastName,
-      email,
-      phone,
-      department,
-      role,
-      gender
-    };
-
-    if (req.file) {
-      const result = await uploadToCloudinary(req.file);
-      updateData.profilePicture = result.secure_url;
+    const body = req.body || {};
+    const user = await User.findOne({ _id: req.params.id, tenantId: req.user.tenantId });
+    if (!user) throw httpError('User not found', 404);
+    if (user.role === 'SUPER_ADMIN' && req.user.role !== 'SUPER_ADMIN') {
+      throw httpError('You cannot edit this user', 403);
     }
 
-    const user = await User.findByIdAndUpdate(req.params.id, updateData, {
-      new: true,
-      runValidators: true
-    });
-
-    if (!user) {
-      const error = new Error('User not found');
-      error.statusCode = 404;
-      throw error;
+    for (const field of ['firstName', 'lastName', 'email']) {
+      const value = text(body[field]);
+      if (value) user[field] = field === 'email' ? value.toLowerCase() : value;
+    }
+    for (const field of ['phone', 'department', 'gender']) {
+      if (body[field] !== undefined) user[field] = text(body[field]);
     }
 
+    const role = text(body.role);
+    if (role && role !== user.role) {
+      assertStaffRole(role);
+      if (String(user._id) === String(req.user._id)) throw httpError('You cannot change your own role');
+      user.role = role;
+    }
+
+    const image = await uploadOptionalImage(req.file);
+    if (image) user.profilePicture = image;
+
+    await user.save();
     res.status(200).json({
       success: true,
       message: 'User updated successfully',
-      data: user
+      data: await User.findById(user._id).select(PUBLIC_FIELDS),
     });
   } catch (error) {
     next(error);

@@ -1,34 +1,21 @@
-const PrescriptionTemplate = require('../models/prescriptionTemplate.model.js');
+const { httpError, text, cleanMedicines } = require('../utils/helpers.js');
 
 /**
  * @desc    Create a new Prescription Template
  * @route   POST /api/prescription-templates
- * @access  Private (Doctor)
+ * @access  Private (Doctor, Admin)
  */
 exports.createTemplate = async (req, res, next) => {
   try {
-    const { name, medicines } = req.body;
-
-    if (!name || !medicines || medicines.length === 0) {
-      const error = new Error('Name and at least one medicine are required');
-      error.statusCode = 400;
-      throw error;
-    }
-
-    const TenantTemplate = req.tenantDB.model('PrescriptionTemplate', PrescriptionTemplate.schema);
-
-    const template = await TenantTemplate.create({
+    const name = text(req.body?.name);
+    if (!name) throw httpError('Template name is required');
+    const template = await req.tenantDB.model('PrescriptionTemplate').create({
       name,
-      medicines,
+      medicines: cleanMedicines(req.body.medicines),
       tenantId: req.user.tenantId,
       createdBy: req.user._id,
     });
-
-    res.status(201).json({
-      success: true,
-      message: 'Template created successfully',
-      data: template,
-    });
+    res.status(201).json({ success: true, message: 'Template created successfully', data: template });
   } catch (error) {
     next(error);
   }
@@ -37,19 +24,15 @@ exports.createTemplate = async (req, res, next) => {
 /**
  * @desc    Get all Prescription Templates
  * @route   GET /api/prescription-templates
- * @access  Private (Doctor)
+ * @access  Private (Doctor, Admin)
  */
 exports.getTemplates = async (req, res, next) => {
   try {
-    const TenantTemplate = req.tenantDB.model('PrescriptionTemplate', PrescriptionTemplate.schema);
-
-    const templates = await TenantTemplate.find({ tenantId: req.user.tenantId }).sort({ createdAt: -1 });
-
-    res.status(200).json({
-      success: true,
-      count: templates.length,
-      data: templates,
-    });
+    const templates = await req.tenantDB
+      .model('PrescriptionTemplate')
+      .find({ tenantId: req.user.tenantId })
+      .sort({ createdAt: -1 });
+    res.status(200).json({ success: true, count: templates.length, data: templates });
   } catch (error) {
     next(error);
   }
@@ -58,32 +41,15 @@ exports.getTemplates = async (req, res, next) => {
 /**
  * @desc    Delete a Prescription Template
  * @route   DELETE /api/prescription-templates/:id
- * @access  Private (Doctor)
+ * @access  Private (Doctor, Admin)
  */
 exports.deleteTemplate = async (req, res, next) => {
   try {
-    const TenantTemplate = req.tenantDB.model('PrescriptionTemplate', PrescriptionTemplate.schema);
-
-    const template = await TenantTemplate.findById(req.params.id);
-
-    if (!template) {
-      const error = new Error('Template not found');
-      error.statusCode = 404;
-      throw error;
-    }
-
-    if (template.tenantId !== req.user.tenantId) {
-      const error = new Error('Not authorized to delete this template');
-      error.statusCode = 403;
-      throw error;
-    }
-
-    await TenantTemplate.findByIdAndDelete(req.params.id);
-
-    res.status(200).json({
-      success: true,
-      message: 'Template deleted successfully',
-    });
+    const template = await req.tenantDB
+      .model('PrescriptionTemplate')
+      .findOneAndDelete({ _id: req.params.id, tenantId: req.user.tenantId });
+    if (!template) throw httpError('Template not found', 404);
+    res.status(200).json({ success: true, message: 'Template deleted successfully' });
   } catch (error) {
     next(error);
   }

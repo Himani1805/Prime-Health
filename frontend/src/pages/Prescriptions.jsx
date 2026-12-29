@@ -1,19 +1,20 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
+import { useSelector } from 'react-redux';
 import axiosInstance from '../api/axiosConfig';
+import { can } from '../utils/roles';
 import { toast } from 'react-toastify';
 import CreatePrescriptionModal from '../components/CreatePrescriptionModal';
 import {
-  FileText,
   Plus,
   Loader2,
   Download,
-  Calendar,
-  User
+  Calendar
 } from 'lucide-react';
 
 const Prescriptions = () => {
+  const { user } = useSelector((state) => state.auth);
   const [prescriptions, setPrescriptions] = useState([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [downloadingId, setDownloadingId] = useState(null);
 
@@ -45,7 +46,7 @@ const Prescriptions = () => {
       });
 
       // 2. Create a hidden download link
-      const url = window.URL.createObjectURL(new Blob([response.data]));
+      const url = window.URL.createObjectURL(new Blob([response.data], { type: 'application/pdf' }));
       const link = document.createElement('a');
       link.href = url;
 
@@ -76,13 +77,15 @@ const Prescriptions = () => {
           <h2 className="text-2xl font-bold text-gray-800">Prescriptions</h2>
           <p className="text-gray-500 text-sm">Issue and manage patient medications</p>
         </div>
-        <button
-          onClick={() => setIsModalOpen(true)}
-          className="bg-teal-600 hover:bg-teal-700 text-white px-4 py-2 rounded-lg flex items-center gap-2 transition-colors shadow-sm"
-        >
-          <Plus className="h-4 w-4" />
-          New Prescription
-        </button>
+        {can(user, 'writePrescription') && (
+          <button
+            onClick={() => setIsModalOpen(true)}
+            className="bg-teal-600 hover:bg-teal-700 text-white px-4 py-2 rounded-lg flex items-center gap-2 transition-colors shadow-sm"
+          >
+            <Plus className="h-4 w-4" />
+            New Prescription
+          </button>
+        )}
       </div>
 
       {/* Table */}
@@ -128,7 +131,7 @@ const Prescriptions = () => {
                       {rx.patient?.name || 'Unknown'}
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600">
-                      Dr. {rx.doctor?.firstName || 'Unknown'}
+                      Dr. {rx.doctor?.firstName || 'Unknown'} {rx.doctor?.lastName}
                     </td>
                     <td className="px-6 py-4 text-sm text-gray-500 truncate max-w-xs">
                       {rx.notes || '-'}
@@ -159,7 +162,6 @@ const Prescriptions = () => {
       {/* Modal */}
       {isModalOpen && (
         <CreatePrescriptionModal
-          isOpen={isModalOpen}
           onClose={() => setIsModalOpen(false)}
           onSuccess={() => {
             fetchPrescriptions();

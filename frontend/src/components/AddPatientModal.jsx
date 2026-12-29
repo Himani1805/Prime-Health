@@ -1,10 +1,22 @@
-import React, { useState } from 'react';
-import api from '../api/axiosConfig';
+import { useState, useEffect } from 'react';
+import { useSelector } from 'react-redux';
+import api, { errorMessage } from '../api/axiosConfig';
+import { todayISO } from '../utils/roles';
 import { toast } from 'react-toastify';
 import { X, Loader2, User, Phone } from 'lucide-react';
 
-const AddPatientModal = ({ isOpen, onClose, onSuccess }) => {
-  if (!isOpen) return null;
+const AddPatientModal = ({ onClose, onSuccess }) => {
+  const { user } = useSelector((state) => state.auth);
+  const isDoctor = user?.role === 'DOCTOR';
+  const [doctors, setDoctors] = useState([]);
+
+  useEffect(() => {
+    if (isDoctor) return;
+    api.get('/users', { params: { role: 'DOCTOR' } })
+      .then((res) => setDoctors(res.data.data))
+      .catch(() => setDoctors([]));
+  }, [isDoctor]);
+
 
   const [formData, setFormData] = useState({
     name: '',
@@ -14,6 +26,7 @@ const AddPatientModal = ({ isOpen, onClose, onSuccess }) => {
     patientType: 'OPD',
     address: '',
     bloodGroup: '',
+    assignedDoctor: '',
   });
   const [profilePicture, setProfilePicture] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -39,30 +52,12 @@ const AddPatientModal = ({ isOpen, onClose, onSuccess }) => {
         data.append('profilePicture', profilePicture);
       }
 
-      await api.post('/patients/register', data, {
-        headers: {
-          'Content-Type': 'multipart/form-data',
-        },
-      });
-
+      await api.post('/patients/register', data);
       toast.success('Patient registered successfully!');
-
-      setFormData({
-        name: '',
-        dateOfBirth: '',
-        gender: 'Male',
-        contactNumber: '',
-        patientType: 'OPD',
-        address: '',
-        bloodGroup: '',
-      });
-      setProfilePicture(null);
-
       onSuccess();
       onClose();
-
     } catch (error) {
-      const message = error.response?.data?.message || 'Registration failed';
+      const message = errorMessage(error, 'Registration failed');
       toast.error(message);
     } finally {
       setLoading(false);
@@ -70,7 +65,7 @@ const AddPatientModal = ({ isOpen, onClose, onSuccess }) => {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50 backdrop-blur-sm p-4 transition-opacity">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4 transition-opacity">
       <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg md:max-w-xl overflow-hidden transform transition-all scale-100 max-h-[90vh] flex flex-col">
 
         <div className="bg-teal-600 p-4 md:p-6 flex justify-between items-center text-white shrink-0">
@@ -123,6 +118,7 @@ const AddPatientModal = ({ isOpen, onClose, onSuccess }) => {
                 <input
                   type="date"
                   name="dateOfBirth"
+                  max={todayISO()}
                   className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-teal-500 focus:border-teal-500"
                   value={formData.dateOfBirth}
                   onChange={handleChange}
@@ -159,12 +155,45 @@ const AddPatientModal = ({ isOpen, onClose, onSuccess }) => {
               </div>
             </div>
 
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Blood Group</label>
+                <select
+                  name="bloodGroup"
+                  className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-teal-500 focus:border-teal-500 bg-white"
+                  value={formData.bloodGroup}
+                  onChange={handleChange}
+                >
+                  <option value="">Unknown</option>
+                  {['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'].map((g) => <option key={g} value={g}>{g}</option>)}
+                </select>
+              </div>
+              {!isDoctor && (
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Assigned Doctor</label>
+                  <select
+                    name="assignedDoctor"
+                    className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-teal-500 focus:border-teal-500 bg-white"
+                    value={formData.assignedDoctor}
+                    onChange={handleChange}
+                  >
+                    <option value="">Not assigned</option>
+                    {doctors.map((d) => (
+                      <option key={d._id} value={d._id}>
+                        Dr. {d.firstName} {d.lastName}{d.department ? ` (${d.department})` : ''}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+            </div>
+
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">Profile Picture</label>
               <input
                 type="file"
                 name="profilePicture"
-                accept="image/*"
+                accept="image/png,image/jpeg"
                 className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-teal-500 focus:border-teal-500"
                 onChange={handleFileChange}
               />

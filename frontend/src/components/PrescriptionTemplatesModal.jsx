@@ -1,13 +1,12 @@
 import React, { useState, useEffect } from 'react';
-import axiosInstance from '../api/axiosConfig';
+import axiosInstance, { errorMessage } from '../api/axiosConfig';
 import { toast } from 'react-toastify';
 import { X, Loader2, Plus, Trash2, FileText } from 'lucide-react';
 
-const PrescriptionTemplatesModal = ({ isOpen, onClose, onSelectTemplate }) => {
-    if (!isOpen) return null;
+const PrescriptionTemplatesModal = ({ onClose, onSelectTemplate }) => {
 
     const [templates, setTemplates] = useState([]);
-    const [loading, setLoading] = useState(false);
+    const [loading, setLoading] = useState(true);
     const [showCreateForm, setShowCreateForm] = useState(false);
     const [newTemplate, setNewTemplate] = useState({
         name: '',
@@ -25,7 +24,7 @@ const PrescriptionTemplatesModal = ({ isOpen, onClose, onSelectTemplate }) => {
             const response = await axiosInstance.get('/prescription-templates');
             setTemplates(response.data.data);
         } catch (error) {
-            toast.error('Failed to load templates');
+            toast.error(errorMessage(error, 'Failed to load templates'));
         } finally {
             setLoading(false);
         }
@@ -38,7 +37,7 @@ const PrescriptionTemplatesModal = ({ isOpen, onClose, onSelectTemplate }) => {
             toast.success('Template deleted');
             fetchTemplates();
         } catch (error) {
-            toast.error('Failed to delete template');
+            toast.error(errorMessage(error, 'Failed to delete template'));
         }
     };
 
@@ -52,14 +51,14 @@ const PrescriptionTemplatesModal = ({ isOpen, onClose, onSelectTemplate }) => {
             setNewTemplate({ name: '', medicines: [{ name: '', dosage: '', frequency: '', duration: '', instructions: '' }] });
             fetchTemplates();
         } catch (error) {
-            toast.error('Failed to create template');
+            toast.error(errorMessage(error, 'Failed to create template'));
         } finally {
             setCreating(false);
         }
     };
 
     const handleMedicineChange = (index, field, value) => {
-        const updatedMedicines = [...newTemplate.medicines];
+        const updatedMedicines = newTemplate.medicines.map((m) => ({ ...m }));
         updatedMedicines[index][field] = value;
         setNewTemplate({ ...newTemplate, medicines: updatedMedicines });
     };
@@ -78,7 +77,7 @@ const PrescriptionTemplatesModal = ({ isOpen, onClose, onSelectTemplate }) => {
     };
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50 backdrop-blur-sm p-4 transition-opacity">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4 transition-opacity">
             <div className="bg-white rounded-2xl shadow-2xl w-full max-w-4xl overflow-hidden flex flex-col max-h-[90vh]">
                 <div className="bg-teal-600 p-4 flex justify-between items-center text-white shrink-0">
                     <h2 className="text-lg font-bold flex items-center gap-2">
@@ -158,52 +157,52 @@ const PrescriptionTemplatesModal = ({ isOpen, onClose, onSelectTemplate }) => {
                                 </div>
                                 <div className="space-y-3">
                                     {newTemplate.medicines.map((med, index) => (
-                                        <div key={index} className="grid grid-cols-12 gap-2 items-start">
-                                            <div className="col-span-3">
+                                        <div key={index} className="grid grid-cols-2 md:grid-cols-12 gap-2 items-start">
+                                            <div className="col-span-2 md:col-span-3">
                                                 <input
                                                     placeholder="Name"
                                                     required
-                                                    className="w-full px-2 py-1 text-sm border rounded"
+                                                    className="w-full px-2 py-1 text-sm bg-white border border-gray-300 rounded"
                                                     value={med.name}
                                                     onChange={(e) => handleMedicineChange(index, 'name', e.target.value)}
                                                 />
                                             </div>
-                                            <div className="col-span-2">
+                                            <div className="col-span-1 md:col-span-2">
                                                 <input
                                                     placeholder="Dosage"
                                                     required
-                                                    className="w-full px-2 py-1 text-sm border rounded"
+                                                    className="w-full px-2 py-1 text-sm bg-white border border-gray-300 rounded"
                                                     value={med.dosage}
                                                     onChange={(e) => handleMedicineChange(index, 'dosage', e.target.value)}
                                                 />
                                             </div>
-                                            <div className="col-span-2">
+                                            <div className="col-span-1 md:col-span-2">
                                                 <input
                                                     placeholder="Freq"
                                                     required
-                                                    className="w-full px-2 py-1 text-sm border rounded"
+                                                    className="w-full px-2 py-1 text-sm bg-white border border-gray-300 rounded"
                                                     value={med.frequency}
                                                     onChange={(e) => handleMedicineChange(index, 'frequency', e.target.value)}
                                                 />
                                             </div>
-                                            <div className="col-span-2">
+                                            <div className="col-span-1 md:col-span-2">
                                                 <input
                                                     placeholder="Duration"
                                                     required
-                                                    className="w-full px-2 py-1 text-sm border rounded"
+                                                    className="w-full px-2 py-1 text-sm bg-white border border-gray-300 rounded"
                                                     value={med.duration}
                                                     onChange={(e) => handleMedicineChange(index, 'duration', e.target.value)}
                                                 />
                                             </div>
-                                            <div className="col-span-2">
+                                            <div className="col-span-1 md:col-span-2">
                                                 <input
                                                     placeholder="Instructions"
-                                                    className="w-full px-2 py-1 text-sm border rounded"
+                                                    className="w-full px-2 py-1 text-sm bg-white border border-gray-300 rounded"
                                                     value={med.instructions}
                                                     onChange={(e) => handleMedicineChange(index, 'instructions', e.target.value)}
                                                 />
                                             </div>
-                                            <div className="col-span-1 flex justify-center pt-1">
+                                            <div className="col-span-2 md:col-span-1 flex justify-center pt-1">
                                                 {newTemplate.medicines.length > 1 && (
                                                     <button type="button" onClick={() => removeMedicineRow(index)} className="text-red-400 hover:text-red-600">
                                                         <Trash2 className="h-4 w-4" />

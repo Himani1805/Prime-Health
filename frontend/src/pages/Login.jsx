@@ -13,7 +13,7 @@ const Login = () => {
   const navigate = useNavigate();
 
   // Redux: Get state from the 'auth' slice
-  const { loading, error, token } = useSelector((state) => state.auth);
+  const { loading, token } = useSelector((state) => state.auth);
 
   // Redirect if already logged in
   useEffect(() => {
@@ -68,7 +68,7 @@ const Login = () => {
                   type="email"
                   required
                   className="pl-10 w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-teal-500 focus:border-teal-500 transition-colors"
-                  placeholder="admin@hospital.com"
+                  placeholder="admin@hospital.com" autoComplete="username"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                 />
@@ -83,7 +83,7 @@ const Login = () => {
                   <Lock className="h-5 w-5 text-gray-400" />
                 </div>
                 <input
-                  type="password"
+                  type="password" autoComplete="current-password"
                   required
                   className="pl-10 w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-teal-500 focus:border-teal-500 transition-colors"
                   placeholder="••••••••"

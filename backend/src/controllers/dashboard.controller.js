@@ -1,191 +1,77 @@
-const Patient = require('../models/patient.model.js');
 const User = require('../models/user.model.js');
-const Appointment = require('../models/appointment.model.js');
+const { patientScope, withDoctors } = require('../utils/helpers.js');
+
+const appointmentScope = (user) => ({
+  tenantId: user.tenantId,
+  ...(user.role === 'DOCTOR' ? { doctor: user._id } : {}),
+});
 
 exports.getDashboardStats = async (req, res, next) => {
   try {
-    const TenantPatient = req.tenantDB
-      ? req.tenantDB.model('Patient', Patient.schema)
-      : Patient;
+    const Patient = req.tenantDB.model('Patient');
+    const Appointment = req.tenantDB.model('Appointment');
+    const patientFilter = patientScope(req.user);
+    const appointmentFilter = appointmentScope(req.user);
 
-    const TenantAppointment = req.tenantDB
-      ? req.tenantDB.model('Appointment', Appointment.schema)
-      : Appointment;
-
-    let patientFilter = req.tenantDB ? {} : { tenantId: req.user.tenantId };
-    let appointmentFilter = req.tenantDB ? {} : { tenantId: req.user.tenantId };
-    let pendingFilter = req.tenantDB 
-        ? { status: 'Scheduled' } 
-        : { tenantId: req.user.tenantId, status: 'Scheduled' };
-
-    if (req.user.role === 'DOCTOR') {
-        patientFilter = { 
-            ...patientFilter, 
-            assignedDoctor: req.user._id 
-        };
-        
-        appointmentFilter = { 
-            ...appointmentFilter, 
-            doctor: req.user._id 
-        };
-        
-        pendingFilter = { 
-            ...pendingFilter, 
-            doctor: req.user._id 
-        };
-    }
-
-    const [
-      totalPatients,
-      totalDoctors,
-      totalAppointments,
-      pendingAppointments
-    ] = await Promise.all([
-      TenantPatient.countDocuments(patientFilter),
-      User.countDocuments({ tenantId: req.user.tenantId, role: 'DOCTOR' }),
-      TenantAppointment.countDocuments(appointmentFilter),
-      TenantAppointment.countDocuments(pendingFilter)
-    ]);
-
-    const recentPatients = await TenantPatient.find(patientFilter)
-      .sort({ createdAt: -1 })
-      .limit(5)
-      .lean();
-
-    let recentAppointments = await TenantAppointment.find(appointmentFilter)
-      .sort({ createdAt: -1 })
-      .limit(5)
-      .populate('patient', 'name')
-      .lean();
-
-    const doctorIds = Array.from(new Set(recentAppointments.map(function (app) {
-      return app.doctor ? app.doctor.toString() : null;
-    })));
-
-    if (doctorIds.length > 0) {
-      const doctors = await User.find({ _id: { $in: doctorIds } }, 'firstName lastName');
-      const doctorMap = doctors.reduce(function (acc, doc) {
-        acc[doc._id.toString()] = doc;
-        return acc;
-      }, {});
-
-      recentAppointments = recentAppointments.map(function (app) {
-        const doctorId = app.doctor ? app.doctor.toString() : null;
-        const doctorInfo = doctorMap[doctorId] || { firstName: 'Unknown', lastName: 'Doctor' };
-        return Object.assign({}, app, { doctor: doctorInfo });
-      });
-    }
+    const [totalPatients, totalDoctors, totalAppointments, pendingAppointments, recentPatients, appointments] =
+      await Promise.all([
+        Patient.countDocuments(patientFilter),
+        User.countDocuments({ tenantId: req.user.tenantId, role: 'DOCTOR', status: 'ACTIVE' }),
+        Appointment.countDocuments(appointmentFilter),
+        Appointment.countDocuments({ ...appointmentFilter, status: 'Scheduled' }),
+        Patient.find(patientFilter).sort({ createdAt: -1 }).limit(5).lean(),
+        Appointment.find(appointmentFilter).sort({ createdAt: -1 }).limit(5).populate('patient', 'name').lean(),
+      ]);
 
     res.status(200).json({
       success: true,
       data: {
-        stats: {
-          totalPatients,
-          totalDoctors,
-          totalAppointments,
-          pendingAppointments
-        },
+        stats: { totalPatients, totalDoctors, totalAppointments, pendingAppointments },
         recentPatients,
-        recentAppointments
+        recentAppointments: await withDoctors(appointments),
       },
     });
-
   } catch (error) {
     next(error);
   }
 };
 
+const countByMonth = (Model, filter, field, from, to) =>
+  Model.aggregate([
+    { $match: { ...filter, [field]: { $gte: from, $lt: to } } },
+    { $group: { _id: { year: { $year: `$${field}` }, month: { $month: `$${field}` } }, count: { $sum: 1 } } },
+  ]);
+
 exports.getChartData = async (req, res, next) => {
   try {
-    const TenantPatient = req.tenantDB
-      ? req.tenantDB.model('Patient', Patient.schema)
-      : Patient;
+    const now = new Date();
+    const year = now.getUTCFullYear();
+    const month = now.getUTCMonth();
+    const from = new Date(Date.UTC(year, month - 5, 1));
+    const to = new Date(Date.UTC(year, month + 1, 1));
 
-    const TenantAppointment = req.tenantDB
-      ? req.tenantDB.model('Appointment', Appointment.schema)
-      : Appointment;
-
-    const sixMonthsAgo = new Date();
-    sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 6);
-
-    const patientStats = await TenantPatient.aggregate([
-      {
-        $match: {
-          ...(req.tenantDB ? {} : { tenantId: req.user.tenantId }),
-          createdAt: { $gte: sixMonthsAgo }
-        }
-      },
-      {
-        $group: {
-          _id: {
-            year: { $year: "$createdAt" },
-            month: { $month: "$createdAt" }
-          },
-          count: { $sum: 1 }
-        }
-      },
-      { $sort: { "_id.year": 1, "_id.month": 1 } }
-    ]);
-
-    const appointmentStats = await TenantAppointment.aggregate([
-      {
-        $match: {
-          ...(req.tenantDB ? {} : { tenantId: req.user.tenantId }),
-          createdAt: { $gte: sixMonthsAgo }
-        }
-      },
-      {
-        $group: {
-          _id: {
-            year: { $year: "$createdAt" },
-            month: { $month: "$createdAt" }
-          },
-          count: { $sum: 1 }
-        }
-      },
-      { $sort: { "_id.year": 1, "_id.month": 1 } }
+    const [patientStats, appointmentStats] = await Promise.all([
+      countByMonth(req.tenantDB.model('Patient'), patientScope(req.user), 'createdAt', from, to),
+      countByMonth(req.tenantDB.model('Appointment'), appointmentScope(req.user), 'appointmentDate', from, to),
     ]);
 
     const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-    const chartData = [];
-
-    for (let i = 5; i >= 0; i--) {
-      const date = new Date();
-      date.setMonth(date.getMonth() - i);
-      const year = date.getFullYear();
-      const month = date.getMonth() + 1;
-
-      const monthName = monthNames[month - 1];
-
-      const patientCount = (patientStats.find(function (stat) {
-        return stat._id.year === year && stat._id.month === month;
-      }) || {}).count || 0;
-
-      const appointmentCount = (appointmentStats.find(function (stat) {
-        return stat._id.year === year && stat._id.month === month;
-      }) || {}).count || 0;
-
-      chartData.push({
-        name: monthName,
-        patients: patientCount,
-        appointments: appointmentCount
-      });
-    }
-
-    const currentMonth = chartData[chartData.length - 1];
-    const previousMonth = chartData[chartData.length - 2];
-    const growthRate = previousMonth ?
-      ((currentMonth.patients - previousMonth.patients) / previousMonth.patients * 100).toFixed(1) :
-      0;
-
-    res.status(200).json({
-      success: true,
-      data: {
-        chartData,
-        growthRate: parseFloat(growthRate)
-      }
+    const chartData = Array.from({ length: 6 }, (_, i) => {
+      const date = new Date(Date.UTC(year, month - 5 + i, 1));
+      const count = (stats) =>
+        stats.find((s) => s._id.year === date.getUTCFullYear() && s._id.month === date.getUTCMonth() + 1)?.count || 0;
+      return {
+        name: monthNames[date.getUTCMonth()],
+        patients: count(patientStats),
+        appointments: count(appointmentStats),
+      };
     });
 
+    const current = chartData[5].patients;
+    const previous = chartData[4].patients;
+    const growthRate = previous ? Number((((current - previous) / previous) * 100).toFixed(1)) : current ? 100 : 0;
+
+    res.status(200).json({ success: true, data: { chartData, growthRate } });
   } catch (error) {
     next(error);
   }

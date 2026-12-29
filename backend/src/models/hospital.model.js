@@ -1,5 +1,5 @@
 const mongoose = require('mongoose');
-const { v4: uuidv4 } = require('uuid');
+const { randomUUID: uuidv4 } = require('crypto');
 
 const hospitalSchema = new mongoose.Schema(
   {
@@ -17,7 +17,7 @@ const hospitalSchema = new mongoose.Schema(
       type: String,
       required: [true, 'Contact number is required'],
       // Basic validation for phone numbers (allows +, -, and spaces)
-      match: [/^\+?[0-9\s-]{10,15}$/, 'Please add a valid contact number'],
+      match: [/^\+?[0-9\s-]{10,18}$/, 'Please add a valid contact number'],
     },
     adminEmail: {
       type: String,
@@ -27,7 +27,7 @@ const hospitalSchema = new mongoose.Schema(
       trim: true,
       // Standard email regex validation
       match: [
-        /^\w+([.-]?\w+)*@\w+([.-]?\w+)*(\.\w{2,3})+$/,
+        /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/,
         'Please add a valid email',
       ],
     },

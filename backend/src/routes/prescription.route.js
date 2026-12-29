@@ -12,7 +12,7 @@ prescriptionRouter.use(protect);
 // Allowed for Doctors, Nurses, Receptionists, and Admins
 prescriptionRouter.get(
   '/', 
-  authorize('SUPER_ADMIN', 'DOCTOR', 'HOSPITAL_ADMIN', 'NURSE', 'RECEPTIONIST'), 
+  authorize('SUPER_ADMIN', 'DOCTOR', 'HOSPITAL_ADMIN', 'NURSE', 'RECEPTIONIST', 'PHARMACIST'), 
   getPrescriptions
 );
 
@@ -28,7 +28,7 @@ prescriptionRouter.post(
 // Allowed for Doctors, Nurses, and Admins
 prescriptionRouter.get(
   '/:id/download',
-  authorize('SUPER_ADMIN','DOCTOR', 'HOSPITAL_ADMIN', 'NURSE'),
+  authorize('SUPER_ADMIN','DOCTOR', 'HOSPITAL_ADMIN', 'NURSE', 'RECEPTIONIST', 'PHARMACIST'),
   downloadPrescription
 );
 

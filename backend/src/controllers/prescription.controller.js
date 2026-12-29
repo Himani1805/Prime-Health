@@ -1,7 +1,20 @@
 const PDFDocument = require('pdfkit');
-const Prescription = require('../models/prescription.model.js');
-const Patient = require('../models/patient.model.js');
 const User = require('../models/user.model.js');
+const Hospital = require('../models/hospital.model.js');
+const {
+  httpError,
+  text,
+  generateId,
+  findPatient,
+  findDoctor,
+  withDoctors,
+  cleanMedicines,
+} = require('../utils/helpers.js');
+
+const scopeFor = (user) => ({
+  tenantId: user.tenantId,
+  ...(user.role === 'DOCTOR' ? { doctor: user._id } : {}),
+});
 
 /**
  * @desc    Create a new Prescription
@@ -10,50 +23,32 @@ const User = require('../models/user.model.js');
  */
 exports.createPrescription = async (req, res, next) => {
   try {
-    const { patientId, medicines, notes } = req.body;
+    const { patientId, doctorId, medicines, notes } = req.body || {};
+    if (!patientId) throw httpError('Patient ID is required');
+    const cleaned = cleanMedicines(medicines);
 
-    // 1. Validation
-    if (!patientId || !medicines || medicines.length === 0) {
-      const error = new Error('Patient ID and at least one medicine are required');
-      error.statusCode = 400;
-      throw error;
+    const patient = await findPatient(req, patientId);
+    if (!patient) throw httpError('Patient not found in this hospital records', 404);
+
+    let doctor = req.user;
+    if (req.user.role !== 'DOCTOR') {
+      const chosen = doctorId || patient.assignedDoctor;
+      if (chosen) {
+        doctor = await findDoctor(req, chosen);
+        if (!doctor) throw httpError('Selected doctor was not found', 404);
+      }
     }
 
-    // 2. Tenant Context Models
-    // We must use the models bound to the CURRENT tenant connection
-    const TenantPatient = req.tenantDB.model('Patient', Patient.schema);
-    const TenantPrescription = req.tenantDB.model('Prescription', Prescription.schema);
-
-    // 3. Verify Patient Existence (Security & Data Integrity)
-    // This check implicitly ensures the patient belongs to THIS tenant
-    const patientExists = await TenantPatient.findById(patientId);
-    
-    if (!patientExists) {
-      const error = new Error('Patient not found in this hospital records');
-      error.statusCode = 404;
-      throw error;
-    }
-
-    // 4. Generate Prescription ID
-    // Format: RX-<Timestamp>
-    const prescriptionId = `RX-${Date.now()}`;
-
-    // 5. Create Prescription
-    const prescription = await TenantPrescription.create({
+    const prescription = await req.tenantDB.model('Prescription').create({
       tenantId: req.user.tenantId,
-      doctor: req.user._id, // The logged-in doctor
-      patient: patientId,
-      prescriptionId,
-      medicines,
-      notes,
+      doctor: doctor._id,
+      patient: patient._id,
+      prescriptionId: generateId('RX'),
+      medicines: cleaned,
+      notes: text(notes),
     });
 
-    res.status(201).json({
-      success: true,
-      message: 'Prescription created successfully',
-      data: prescription,
-    });
-
+    res.status(201).json({ success: true, message: 'Prescription created successfully', data: prescription });
   } catch (error) {
     next(error);
   }
@@ -62,39 +57,17 @@ exports.createPrescription = async (req, res, next) => {
 /**
  * @desc    Get All Prescriptions
  * @route   GET /api/prescriptions
- * @access  Private (Doctor, Hospital Admin, Nurse, Receptionist)
+ * @access  Private
  */
 exports.getPrescriptions = async (req, res, next) => {
   try {
-    // Tenant Context Models
-    const TenantPrescription = req.tenantDB.model('Prescription', Prescription.schema);
-    const TenantPatient = req.tenantDB.model('Patient', Patient.schema);
-    
-    // Find prescriptions for this tenant
-    const prescriptions = await TenantPrescription.find({ tenantId: req.user.tenantId })
-      .sort({ createdAt: -1 });
-
-    // Manually populate related data to avoid cross-DB issues
-    const populatedPrescriptions = await Promise.all(
-      prescriptions.map(async (prescription) => {
-        // Get patient from tenant DB
-        const patient = await TenantPatient.findById(prescription.patient).select('name patientId');
-        
-        // Get doctor from global User collection
-        const doctor = await User.findById(prescription.doctor).select('firstName lastName');
-        
-        return {
-          ...prescription.toObject(),
-          patient,
-          doctor,
-        };
-      })
-    );
-
-    res.status(200).json({
-      success: true,
-      data: populatedPrescriptions,
-    });
+    const records = await req.tenantDB
+      .model('Prescription')
+      .find(scopeFor(req.user))
+      .populate('patient', 'name patientId')
+      .sort({ createdAt: -1 })
+      .lean();
+    res.status(200).json({ success: true, data: await withDoctors(records) });
   } catch (error) {
     next(error);
   }
@@ -107,122 +80,94 @@ exports.getPrescriptions = async (req, res, next) => {
  */
 exports.downloadPrescription = async (req, res, next) => {
   try {
-    const { id } = req.params;
+    const prescription = await req.tenantDB
+      .model('Prescription')
+      .findOne({ ...scopeFor(req.user), _id: req.params.id })
+      .populate('patient')
+      .lean();
+    if (!prescription) throw httpError('Prescription not found', 404);
 
-    // 1. Determine Correct Models (Multi-Tenancy)
-    const TenantPrescription = req.tenantDB 
-        ? req.tenantDB.model('Prescription', Prescription.schema) 
-        : Prescription;
-    
-    const TenantPatient = req.tenantDB 
-        ? req.tenantDB.model('Patient', Patient.schema) 
-        : Patient;
+    const [doctor, hospital] = await Promise.all([
+      User.findById(prescription.doctor).lean(),
+      Hospital.findOne({ tenantId: req.user.tenantId }).lean(),
+    ]);
+    const patient = prescription.patient || {};
 
-    // 2. Find Prescription
-    // We only find prescriptions belonging to the current tenant
-    const prescription = await TenantPrescription.findOne({ 
-        _id: id,
-        ...(req.user.tenantId && { tenantId: req.user.tenantId })
-    });
-
-    if (!prescription) {
-      const error = new Error('Prescription not found');
-      error.statusCode = 404;
-      throw error;
-    }
-
-    // 3. Fetch Linked Data Manually (Cross-DB safety)
-    // Patient is in the SAME DB as prescription
-    const patient = await TenantPatient.findById(prescription.patient);
-    
-    // Doctor is likely in the GLOBAL DB (users collection)
-    const doctor = await User.findById(prescription.doctor);
-
-    if (!patient || !doctor) {
-        throw new Error('Patient or Doctor records missing');
-    }
-
-    // 4. Generate PDF
-    const doc = new PDFDocument();
-
-    // Set Response Headers
+    const doc = new PDFDocument({ margin: 50, size: 'A4' });
     res.setHeader('Content-Type', 'application/pdf');
-    res.setHeader(
-        'Content-Disposition', 
-        `attachment; filename=prescription-${patient.name.replace(/\s+/g, '_')}.pdf`
-    );
-
-    // Pipe PDF to Response
+    res.setHeader('Content-Disposition', `attachment; filename="${prescription.prescriptionId}.pdf"`);
     doc.pipe(res);
 
-    // --- PDF DESIGN ---
+    doc.fillColor('#0f766e').fontSize(22).font('Helvetica-Bold').text(hospital?.name || 'Prime Health', { align: 'center' });
+    doc.fillColor('#4b5563').fontSize(10).font('Helvetica');
+    if (hospital) doc.text(`${hospital.address}  |  ${hospital.contactNumber}`, { align: 'center' });
+    doc.moveDown(0.8);
+    doc.moveTo(50, doc.y).lineTo(545, doc.y).strokeColor('#0f766e').stroke();
+    doc.moveDown(1);
 
-    // Header
-    doc.fontSize(20).text('PRIME HEALTH HOSPITAL', { align: 'center' });
-    doc.fontSize(10).text('123 Health Avenue, Wellness City', { align: 'center' });
-    doc.moveDown();
-    doc.text('--------------------------------------------------------------------------', { align: 'center' });
-    doc.moveDown();
-
-    // Doctor & Date Info
-    doc.fontSize(12).text(`Date: ${new Date().toLocaleDateString()}`, { align: 'right' });
-    doc.text(`Dr. ${doctor.firstName} ${doctor.lastName}`, { align: 'left' });
-    doc.fontSize(10).text(`(Prescription ID: ${prescription.prescriptionId})`, { align: 'left' });
-    doc.moveDown();
-
-    // Patient Info
-    doc.fontSize(12).font('Helvetica-Bold').text('Patient Details:');
+    doc.fillColor('black').fontSize(11).font('Helvetica-Bold');
+    doc.text(`Dr. ${doctor ? `${doctor.firstName} ${doctor.lastName}` : 'Unknown'}`);
     doc.font('Helvetica').fontSize(10);
-    doc.text(`Name: ${patient.name}`);
-    doc.text(`Gender: ${patient.gender}`);
-    doc.text(`Contact: ${patient.contactNumber}`);
+    if (doctor?.department) doc.text(doctor.department);
+    doc.text(`Prescription ID: ${prescription.prescriptionId}`);
+    doc.text(`Date: ${new Date(prescription.createdAt).toDateString()}`);
     doc.moveDown();
 
-    // Medicines Table Header
-    doc.text('--------------------------------------------------------------------------', { align: 'center' });
-    doc.fontSize(14).font('Helvetica-Bold').text('MEDICINES', { align: 'center' });
+    doc.fontSize(12).font('Helvetica-Bold').text('Patient Details');
+    doc.font('Helvetica').fontSize(10);
+    doc.text(`Name: ${patient.name || 'Unknown'}`);
+    if (patient.patientId) doc.text(`Patient ID: ${patient.patientId}`);
+    if (patient.gender) doc.text(`Gender: ${patient.gender}`);
+    if (patient.contactNumber) doc.text(`Contact: ${patient.contactNumber}`);
+    doc.moveDown(1.2);
+
+    doc.fontSize(12).font('Helvetica-Bold').text('Medicines');
     doc.moveDown(0.5);
-    
-    // Table Columns
+    const columns = [
+      ['Medicine', 'name', 50, 160],
+      ['Dosage', 'dosage', 215, 100],
+      ['Frequency', 'frequency', 320, 100],
+      ['Duration', 'duration', 425, 120],
+    ];
     let y = doc.y;
-    doc.fontSize(10).text('Name', 50, y);
-    doc.text('Dosage', 200, y);
-    doc.text('Freq', 300, y);
-    doc.text('Duration', 400, y);
-    doc.moveDown();
+    doc.fontSize(10);
+    columns.forEach(([label, , x, width]) => doc.text(label, x, y, { width }));
+    y += 16;
+    doc.moveTo(50, y).lineTo(545, y).strokeColor('#d1d5db').stroke();
+    y += 8;
 
-    // Medicines List
     doc.font('Helvetica');
-    prescription.medicines.forEach((med) => {
-        y = doc.y;
-        doc.text(med.name, 50, y);
-        doc.text(med.dosage, 200, y);
-        doc.text(med.frequency, 300, y);
-        doc.text(med.duration, 400, y);
-        
-        // Add instructions if present
-        if(med.instructions) {
-             doc.fontSize(8).text(`  Note: ${med.instructions}`, 50, y + 15, { color: 'grey' });
-             doc.fontSize(10).fillColor('black'); // Reset color
-             doc.moveDown(0.5);
-        }
-        doc.moveDown();
-    });
-
-    // Notes
-    if (prescription.notes) {
-        doc.moveDown();
-        doc.font('Helvetica-Bold').text('Advice / Notes:');
-        doc.font('Helvetica').text(prescription.notes);
+    for (const med of prescription.medicines) {
+      if (y > 720) {
+        doc.addPage();
+        y = 50;
+      }
+      let height = 0;
+      for (const [, key, x, width] of columns) {
+        const value = med[key] || '';
+        height = Math.max(height, doc.heightOfString(value, { width }));
+        doc.text(value, x, y, { width });
+      }
+      y += height + 3;
+      if (med.instructions) {
+        doc.fontSize(9).fillColor('#6b7280');
+        doc.text(`Note: ${med.instructions}`, 50, y, { width: 495 });
+        y += doc.heightOfString(`Note: ${med.instructions}`, { width: 495 }) + 2;
+        doc.fontSize(10).fillColor('black');
+      }
+      y += 8;
     }
 
-    // Footer
-    doc.moveDown(2);
-    doc.fontSize(10).text('Get Well Soon!', { align: 'center', oblique: true });
-    
-    // Finalize PDF
-    doc.end();
+    doc.x = 50;
+    doc.y = y + 10;
+    if (prescription.notes) {
+      doc.fontSize(12).font('Helvetica-Bold').text('Advice / Notes', { width: 495 });
+      doc.fontSize(10).font('Helvetica').text(prescription.notes, { width: 495 });
+    }
 
+    doc.moveDown(2);
+    doc.fontSize(10).fillColor('#0f766e').text('Get Well Soon!', 50, doc.y, { width: 495, align: 'center' });
+    doc.end();
   } catch (error) {
     next(error);
   }

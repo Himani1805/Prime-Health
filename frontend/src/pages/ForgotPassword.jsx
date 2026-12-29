@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import axios from '../api/axiosConfig';
+import axios, { errorMessage } from '../api/axiosConfig';
 import { toast } from 'react-toastify';
 import { Mail, Loader2, ArrowLeft, Activity } from 'lucide-react';
 
@@ -17,7 +17,7 @@ const ForgotPassword = () => {
             setSent(true);
             toast.success('Reset link sent to your email');
         } catch (error) {
-            toast.error(error.response?.data?.message || 'Failed to send reset link');
+            toast.error(errorMessage(error, 'Failed to send reset link'));
         } finally {
             setLoading(false);
         }

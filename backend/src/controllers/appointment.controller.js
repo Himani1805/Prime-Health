@@ -1,6 +1,10 @@
-const Appointment = require('../models/appointment.model.js');
-const Patient = require('../models/patient.model.js');
-const User = require('../models/user.model.js');
+const { httpError, text, isObjectId, findPatient, findDoctor, withDoctors } = require('../utils/helpers.js');
+
+const parseDate = (value) => {
+  const date = new Date(text(value));
+  if (Number.isNaN(date.getTime())) throw httpError('Please provide a valid date');
+  return date;
+};
 
 /**
  * @desc    Book a new Appointment
@@ -9,75 +13,36 @@ const User = require('../models/user.model.js');
  */
 exports.bookAppointment = async (req, res, next) => {
   try {
-    const { doctorId, patientId, date, timeSlot, reason } = req.body;
-
-    // 1. Validation
-    if (!doctorId || !patientId || !date || !timeSlot) {
-      const error = new Error('Doctor, Patient, Date, and Time Slot are required');
-      error.statusCode = 400;
-      throw error;
+    const { doctorId, patientId, date, timeSlot, reason } = req.body || {};
+    if (!doctorId || !patientId || !date || !text(timeSlot)) {
+      throw httpError('Doctor, Patient, Date, and Time Slot are required');
     }
 
-    // 2. Determine Models (Multi-Tenancy)
-    // Use the tenant-specific model if available, otherwise global
-    const TenantAppointment = req.tenantDB 
-        ? req.tenantDB.model('Appointment', Appointment.schema) 
-        : Appointment;
+    const Appointment = req.tenantDB.model('Appointment');
+    const appointmentDate = parseDate(date);
+    const [patient, doctor] = await Promise.all([findPatient(req, patientId), findDoctor(req, doctorId)]);
+    if (!patient) throw httpError(`Patient with ID '${patientId}' not found.`, 404);
+    if (!doctor) throw httpError('Selected doctor was not found', 404);
 
-    const TenantPatient = req.tenantDB 
-        ? req.tenantDB.model('Patient', Patient.schema) 
-        : Patient;
-
-    // 3. Resolve Patient ID (Handle Custom ID 'P-...' vs Mongo ID)
-    let finalPatientId = patientId;
-    
-    // If patientId is NOT a valid Mongo ObjectId, assume it's a Custom ID (e.g., P-123)
-    if (!patientId.match(/^[0-9a-fA-F]{24}$/)) {
-        const patientRecord = await TenantPatient.findOne({ 
-            patientId: patientId,
-            ...(req.user.tenantId && { tenantId: req.user.tenantId })
-        });
-        
-        if (!patientRecord) {
-            const error = new Error(`Patient with ID '${patientId}' not found.`);
-            error.statusCode = 404;
-            throw error;
-        }
-        finalPatientId = patientRecord._id;
+    const slot = { tenantId: req.user.tenantId, doctor: doctor._id, appointmentDate, timeSlot: text(timeSlot) };
+    if (await Appointment.exists({ ...slot, status: 'Scheduled' })) {
+      throw httpError('This time slot is already booked for the selected doctor.');
     }
 
-    // 4. Availability Check (Prevent Double Booking)
-    const existingAppointment = await TenantAppointment.findOne({
-      tenantId: req.user.tenantId,
-      doctor: doctorId,
-      appointmentDate: new Date(date), // Ensure date format match
-      timeSlot: timeSlot,
-      status: 'Scheduled', // Only check active appointments
-    });
-
-    if (existingAppointment) {
-      const error = new Error('This time slot is already booked for the selected doctor.');
-      error.statusCode = 400;
-      throw error;
-    }
-
-    // 5. Create Appointment
-    const appointment = await TenantAppointment.create({
-      tenantId: req.user.tenantId,
-      doctor: doctorId,
-      patient: finalPatientId,
-      appointmentDate: new Date(date),
-      timeSlot,
-      reason,
+    const appointment = await Appointment.create({
+      ...slot,
+      patient: patient._id,
+      reason: text(reason),
       status: 'Scheduled',
     });
 
-    res.status(201).json({
-      success: true,
-      message: 'Appointment booked successfully',
-      data: appointment,
-    });
+    if (!patient.assignedDoctor) {
+      patient.assignedDoctor = doctor._id;
+      if (!patient.department && doctor.department) patient.department = doctor.department;
+      await patient.save();
+    }
 
+    res.status(201).json({ success: true, message: 'Appointment booked successfully', data: appointment });
   } catch (error) {
     next(error);
   }
@@ -90,60 +55,26 @@ exports.bookAppointment = async (req, res, next) => {
  */
 exports.getAppointments = async (req, res, next) => {
   try {
-    const { date, doctorId } = req.query;
+    const date = text(req.query.date);
+    const doctorId = text(req.query.doctorId);
+    const query = { tenantId: req.user.tenantId };
 
-    const TenantAppointment = req.tenantDB 
-        ? req.tenantDB.model('Appointment', Appointment.schema) 
-        : Appointment;
-
-    // 1. Build Query (Strictly scoped to Tenant)
-    let query = { tenantId: req.user.tenantId };
-
-    if (date) {
-      // Simple date match (Assuming YYYY-MM-DD passed in query matches DB storage)
-      // For more robustness, you might want to use range query for full day
-      query.appointmentDate = new Date(date); 
-    }
-    if (doctorId) {
+    if (date) query.appointmentDate = parseDate(date);
+    if (req.user.role === 'DOCTOR') query.doctor = req.user._id;
+    else if (doctorId) {
+      if (!isObjectId(doctorId)) throw httpError('Invalid doctor ID');
       query.doctor = doctorId;
     }
 
-    // 2. Fetch Appointments & Populate Local Patient
-    let appointments = await TenantAppointment.find(query)
-      .populate('patient', 'name contactNumber') 
-      .sort({ appointmentDate: 1, timeSlot: 1 })
-      .lean(); 
+    const records = await req.tenantDB
+      .model('Appointment')
+      .find(query)
+      .populate('patient', 'name contactNumber')
+      .sort({ appointmentDate: -1, timeSlot: 1 })
+      .lean();
+    const appointments = await withDoctors(records);
 
-    // 3. Manual Populate for Doctor (Global DB)
-    // Extract unique doctor IDs
-    const doctorIds = Array.from(new Set(appointments.map(function(app) { 
-        return app.doctor ? app.doctor.toString() : null; 
-    })));
-
-    if (doctorIds.length > 0) {
-        // Fetch doctors from Global User Collection
-        const doctors = await User.find({ _id: { $in: doctorIds } }, 'firstName lastName');
-        
-        // Create lookup map
-        const doctorMap = doctors.reduce((acc, doc) => {
-            acc[doc._id.toString()] = doc;
-            return acc;
-        }, {});
-
-        // Merge doctor info into appointments
-        appointments = appointments.map(app => {
-            const doctorId = app.doctor ? app.doctor.toString() : null;
-            const doctorInfo = doctorMap[doctorId] || { firstName: 'Unknown', lastName: 'Doctor' };
-            return Object.assign({}, app, { doctor: doctorInfo });
-        });
-    }
-
-    res.status(200).json({
-      success: true,
-      count: appointments.length,
-      data: appointments,
-    });
-
+    res.status(200).json({ success: true, count: appointments.length, data: appointments });
   } catch (error) {
     next(error);
   }
@@ -156,36 +87,18 @@ exports.getAppointments = async (req, res, next) => {
  */
 exports.updateAppointmentStatus = async (req, res, next) => {
   try {
-    const { status } = req.body;
-    const { id } = req.params;
+    const status = text(req.body?.status);
+    if (!['Scheduled', 'Completed', 'Cancelled'].includes(status)) throw httpError('Invalid status');
 
-    if (!['Scheduled', 'Completed', 'Cancelled'].includes(status)) {
-      const error = new Error('Invalid status');
-      error.statusCode = 400;
-      throw error;
-    }
-
-    const TenantAppointment = req.tenantDB 
-        ? req.tenantDB.model('Appointment', Appointment.schema) 
-        : Appointment;
-
-    const appointment = await TenantAppointment.findOne({ _id: id, tenantId: req.user.tenantId });
-
-    if (!appointment) {
-      const error = new Error('Appointment not found');
-      error.statusCode = 404;
-      throw error;
-    }
+    const query = { _id: req.params.id, tenantId: req.user.tenantId };
+    if (req.user.role === 'DOCTOR') query.doctor = req.user._id;
+    const appointment = await req.tenantDB.model('Appointment').findOne(query);
+    if (!appointment) throw httpError('Appointment not found', 404);
 
     appointment.status = status;
     await appointment.save();
 
-    res.status(200).json({
-      success: true,
-      message: `Appointment marked as ${status}`,
-      data: appointment,
-    });
-
+    res.status(200).json({ success: true, message: `Appointment marked as ${status}`, data: appointment });
   } catch (error) {
     next(error);
   }

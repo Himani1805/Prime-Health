@@ -13,7 +13,7 @@ patientRouter.use(protect);
 // Allowed: Admin, Doctor, Receptionist, Nurse
 patientRouter.get(
   '/', 
-  authorize('SUPER_ADMIN','HOSPITAL_ADMIN', 'RECEPTIONIST', 'DOCTOR', 'NURSE'), 
+  authorize('SUPER_ADMIN','HOSPITAL_ADMIN', 'RECEPTIONIST', 'DOCTOR', 'NURSE', 'PHARMACIST'), 
   getPatients
 );
 

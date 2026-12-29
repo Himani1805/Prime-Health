@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import axiosInstance from '../api/axiosConfig';
 import { toast } from 'react-toastify';
 import AddStaffModal from '../components/AddStaffModal';
+import { roleLabel } from '../utils/roles';
 import {
   UserPlus,
   Search,
@@ -105,13 +106,13 @@ const Staff = () => {
           <p className="text-gray-500">No staff members found.</p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-6">
           {filteredUsers.map((user) => (
             <div key={user._id} className="bg-white rounded-xl shadow-sm border border-gray-100 hover:shadow-md transition p-6 flex flex-col items-center text-center relative group">
 
               <button
                 onClick={() => handleEdit(user)}
-                className="absolute top-4 right-4 p-2 text-gray-400 hover:text-teal-600 hover:bg-teal-50 rounded-full transition opacity-0 group-hover:opacity-100"
+                className="absolute top-4 right-4 p-2 text-gray-400 hover:text-teal-600 hover:bg-teal-50 rounded-full transition md:opacity-0 md:group-hover:opacity-100 focus:opacity-100"
                 title="Edit Staff"
               >
                 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="lucide lucide-pencil"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" /><path d="m15 5 4 4" /></svg>
@@ -132,13 +133,13 @@ const Staff = () => {
               </h3>
 
               <span className={`px-3 py-1 rounded-full text-xs font-semibold mt-2 ${getRoleColor(user.role)}`}>
-                {user.role}
+                {roleLabel(user.role)}
               </span>
 
               {/* Details List */}
               <div className="w-full mt-6 space-y-3 text-sm text-left">
                 <div className="flex items-center text-gray-600 bg-gray-50 p-2 rounded-lg">
-                  <Mail className="h-4 w-4 mr-3 text-gray-400" />
+                  <Mail className="h-4 w-4 mr-3 text-gray-400 shrink-0" />
                   <span className="truncate">{user.email}</span>
                 </div>
                 {user.department && (
@@ -161,12 +162,13 @@ const Staff = () => {
       )}
 
       {/* Modal */}
-      <AddStaffModal
-        isOpen={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
-        onSuccess={fetchUsers}
-        userToEdit={userToEdit}
-      />
+      {isModalOpen && (
+        <AddStaffModal
+          onClose={() => setIsModalOpen(false)}
+          onSuccess={fetchUsers}
+          userToEdit={userToEdit}
+        />
+      )}
     </div>
   );
 };

@@ -16,7 +16,7 @@ const RecentActivity = ({ activities }) => {
   };
 
   return (
-    <div className="h-full flex flex-col bg-white p-6 rounded-2xl shadow-sm border border-gray-100 h-full">
+    <div className="h-full flex flex-col bg-white p-4 md:p-6 rounded-2xl shadow-sm border border-gray-100">
       <div className="flex items-center justify-between mb-6">
         <h3 className="text-lg font-bold text-gray-800 flex items-center gap-2">
           <Clock className="h-5 w-5 text-teal-600" />
@@ -34,7 +34,7 @@ const RecentActivity = ({ activities }) => {
           activities.map((item, index) => (
             <div 
               key={`${item._id}-${index}`} 
-              className="flex items-start gap-4 p-3 hover:bg-gray-50 rounded-lg transition-colors border-b border-gray-50 last:border-0"
+              className="flex items-start gap-3 p-2 hover:bg-gray-50 rounded-lg transition-colors border-b border-gray-50 last:border-0"
             >
               {/* Icon Box */}
               <div className={`p-2 rounded-full shrink-0 ${
@@ -45,7 +45,7 @@ const RecentActivity = ({ activities }) => {
 
               {/* Text Content */}
               <div className="flex-1 min-w-0">
-                <p className="text-sm font-medium text-gray-800 truncate">
+                <p className="text-sm font-medium text-gray-800 line-clamp-2">
                   {item.type === 'patient' 
                     ? `New Patient Registered: ${item.name}`
                     : `Appointment: ${item.patient?.name || 'Patient'} with Dr. ${item.doctor?.lastName}`

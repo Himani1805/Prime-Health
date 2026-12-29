@@ -1,10 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import axiosInstance from '../api/axiosConfig';
+import axiosInstance, { errorMessage } from '../api/axiosConfig';
 import { toast } from 'react-toastify';
 import { X, Loader2, UserPlus, Mail, Phone, Briefcase, User, Camera, Edit } from 'lucide-react';
 
-const AddStaffModal = ({ isOpen, onClose, onSuccess, userToEdit = null }) => {
-  if (!isOpen) return null;
+const AddStaffModal = ({ onClose, onSuccess, userToEdit = null }) => {
 
   const [formData, setFormData] = useState({
     firstName: '',
@@ -47,7 +46,7 @@ const AddStaffModal = ({ isOpen, onClose, onSuccess, userToEdit = null }) => {
     }
     setProfilePicture(null);
     setCreatedUser(null);
-  }, [userToEdit, isOpen]);
+  }, [userToEdit]);
 
   const handleChange = (e) => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
@@ -72,14 +71,10 @@ const AddStaffModal = ({ isOpen, onClose, onSuccess, userToEdit = null }) => {
 
       let response;
       if (userToEdit) {
-        response = await axiosInstance.put(`/users/${userToEdit._id}`, data, {
-          headers: { 'Content-Type': 'multipart/form-data' },
-        });
+        response = await axiosInstance.put(`/users/${userToEdit._id}`, data);
         toast.success('Staff member updated!');
       } else {
-        response = await axiosInstance.post('/users', data, {
-          headers: { 'Content-Type': 'multipart/form-data' },
-        });
+        response = await axiosInstance.post('/users', data);
         setCreatedUser(response.data.data);
         toast.success('Staff member added!');
       }
@@ -90,7 +85,7 @@ const AddStaffModal = ({ isOpen, onClose, onSuccess, userToEdit = null }) => {
       }
 
     } catch (error) {
-      const msg = error.response?.data?.message || 'Failed to save staff';
+      const msg = errorMessage(error, 'Failed to save staff');
       toast.error(msg);
     } finally {
       setLoading(false);
@@ -108,7 +103,7 @@ const AddStaffModal = ({ isOpen, onClose, onSuccess, userToEdit = null }) => {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50 backdrop-blur-sm p-4 transition-opacity">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4 transition-opacity">
       <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden flex flex-col max-h-[90vh]">
 
         <div className="bg-teal-600 p-6 flex justify-between items-center text-white shrink-0">
@@ -141,7 +136,7 @@ const AddStaffModal = ({ isOpen, onClose, onSuccess, userToEdit = null }) => {
                 </div>
                 <div>
                   <span className="text-xs font-bold text-gray-500 uppercase tracking-wider">Email</span>
-                  <p className="text-lg font-mono text-gray-800 select-all">{createdUser.email}</p>
+                  <p className="text-lg font-mono text-gray-800 select-all break-all">{createdUser.email}</p>
                 </div>
                 <div>
                   <span className="text-xs font-bold text-gray-500 uppercase tracking-wider">Temporary Password</span>
@@ -187,7 +182,7 @@ const AddStaffModal = ({ isOpen, onClose, onSuccess, userToEdit = null }) => {
                   </div>
                   <input
                     type="file"
-                    accept="image/*"
+                    accept="image/png,image/jpeg"
                     onChange={handleFileChange}
                     className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
                     title="Upload Profile Picture"
@@ -198,7 +193,7 @@ const AddStaffModal = ({ isOpen, onClose, onSuccess, userToEdit = null }) => {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">First Name *</label>
                   <div className="relative">
@@ -259,7 +254,7 @@ const AddStaffModal = ({ isOpen, onClose, onSuccess, userToEdit = null }) => {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">Department</label>
                   <div className="relative">
@@ -300,6 +295,7 @@ const AddStaffModal = ({ isOpen, onClose, onSuccess, userToEdit = null }) => {
                   <option value="DOCTOR">Doctor</option>
                   <option value="NURSE">Nurse</option>
                   <option value="RECEPTIONIST">Receptionist</option>
+                  <option value="PHARMACIST">Pharmacist</option>
                   <option value="HOSPITAL_ADMIN">Admin</option>
                 </select>
               </div>

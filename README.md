@@ -1,239 +1,139 @@
-# 🏥 Prime Health: Multi-Tenant Hospital Management System (HMS)
+# 🏥 Prime Health: Multi-Tenant Hospital Management System
 
-[![License: ISC](https://img.shields.io/badge/License-ISC-blue.svg)](https://opensource.org/licenses/ISC)
-[![Node.js Version](https://img.shields.io/badge/node-%3E%3D16.0.0-brightgreen)](https://nodejs.org/)
+[![Node.js](https://img.shields.io/badge/node-%3E%3D20.19-brightgreen)](https://nodejs.org/)
 [![MongoDB](https://img.shields.io/badge/MongoDB-%2347A248.svg?style=flat&logo=mongodb&logoColor=white)](https://www.mongodb.com/)
 
-> **Project Status: Complete (v1.0.0) | 🌐 [Live Demo](https://prime-health-one.vercel.app/)**
+🌐 **[Live Demo](https://prime-health-one.vercel.app/)**
 
-> **Credentials**
+Prime Health is a hospital management platform built on the MERN stack. Multiple hospitals share one application, and each hospital's clinical data is stored in its own MongoDB database.
 
- SUPER_ADMIN - email: hinusharma18@gmail.com, password: n6dan7fpAa1@
- 
- HOSPITAL_ADMIN - admin@max.com, password: Admin@123  
- HOSPITAL_ADMIN - admin@greencity.com, password: Admin@123 
+## 🔑 Demo Accounts
 
-Prime Health is a comprehensive, scalable Software as a Service (SaaS) platform built on the MERN stack. Its primary objective is to allow multiple hospitals (tenants) to manage their operations using a single system while guaranteeing **Strict Data Isolation** for every tenant.
+| Role | Email | Password |
+|------|-------|----------|
+| Hospital Admin | `admin@example.com` | `Admin@123` |
+| Doctor | `doctor@example.com` | `Doctor@123` |
+| Receptionist | `reception@example.com` | `Reception@123` |
 
----
+The demo hospital and its sample records are created automatically the first time the backend starts. Set `SEED_DEMO=false` to disable this.
 
-## ✨ Key Features
+## ✨ Features
 
-| Feature | Description | Implementation |
-|---------|-------------|----------------|
-| 🔐 **Multi-Tenancy** | Schema-per-Tenant Architecture with strict data isolation | Dedicated MongoDB database per hospital |
-| 🏢 **Self-Registration** | Public registration for new hospitals with automated admin credentials | Auto-generated tenantId and email delivery |
-| 🛡️ **Authentication** | Secure JWT authentication with RBAC | Role-based access for Admin, Doctor, Nurse, Receptionist |
-| 👥 **User Management** | Hospital Admins can onboard new staff members | Email credentials delivery system |
-| 🧑‍⚕️ **Patient Management** | Full CRUD operations with tenant-scoped data | Search, filter, and management capabilities |
-| 💊 **Prescription System** | Dynamic form for prescription creation | Tenant-secure data storage |
-| 📄 **PDF Reporting** | Instant prescription PDF generation | PDFKit integration for download |
-| 📅 **Appointment System** | Booking with conflict prevention | Double-booking protection logic |
-| 📊 **Dashboard Metrics** | Real-time analytics and visualization | Recharts integration with tenant-scoped stats |
-
----
+| Feature | Description |
+|---------|-------------|
+| Multi-tenancy | One dedicated MongoDB database per hospital, selected from the signed-in user's tenant |
+| Hospital registration | New hospitals sign up and get their own admin account |
+| Role-based access | Admin, Doctor, Nurse, Receptionist and Pharmacist each see what their role allows |
+| Staff management | Admins add and edit staff and receive a temporary password for new members |
+| Patient management | Register patients, assign a doctor and search by name, ID or phone |
+| Appointments | Book time slots with double-booking protection and mark visits complete or cancelled |
+| Prescriptions | Write prescriptions, reuse saved templates and download a PDF |
+| Dashboard | Hospital statistics, a six-month trend chart and recent activity |
 
 ## 🌐 Live Deployment
 
 - **Frontend (Vercel):** https://prime-health-one.vercel.app/
 - **Backend (Render):** https://prime-health.onrender.com/
 
----
-
 ## 💻 Tech Stack
 
-| Component | Technology | Purpose |
-|-----------|------------|---------|
-| **Backend** | Node.js, Express.js | RESTful APIs, Business Logic, Middleware |
-| **Database** | MongoDB (Mongoose) | Tenant-specific data persistence |
-| **Frontend** | React.js (Vite) | Dashboard UI, Component Logic |
-| **State Management** | Redux Toolkit | Centralized state for Auth and App data |
-| **Styling** | Tailwind CSS | Professional, responsive design |
-| **Security** | JWT, Bcryptjs | Token generation and password hashing |
-| **Utilities** | Nodemailer, Axios, Recharts | Email, HTTP requests, Data Visualization |
-
----
+| Layer | Technology |
+|-------|------------|
+| Backend | Node.js, Express |
+| Database | MongoDB, Mongoose |
+| Frontend | React, Vite, React Router |
+| State | Redux Toolkit |
+| Styling | Tailwind CSS, Recharts |
+| Security | JWT, bcryptjs, Helmet |
+| Integrations | PDFKit, Nodemailer, Cloudinary |
 
 ## 🚀 Quick Start
 
 ### Prerequisites
-- Node.js >= 16.0.0
-- MongoDB Atlas account
-- Gmail account (for email notifications)
+- Node.js 20.19 or newer
+- MongoDB (local or Atlas)
 
-### 1. Backend Setup
+### Backend
 
 ```bash
 cd backend
 npm install
-```
-
-Create a `.env` file in the backend root:
-
-```env
-# SERVER CONFIG
-PORT=5000
-NODE_ENV=development
-
-# DATABASE (Global DB for Tenant/User lookup)
-MONGO_URI=mongodb+srv://<user>:<password>@cluster0.mongodb.net/hms_global?retryWrites=true&w=majority
-
-# AUTHENTICATION
-JWT_SECRET=YOUR_SUPER_SECURE_SECRET_KEY
-JWT_EXPIRE=30d
-
-# EMAIL CONFIG (Nodemailer - Use Gmail App Password or Mailtrap/SendGrid)
-SMTP_HOST=smtp.gmail.com
-SMTP_PORT=465
-SMTP_EMAIL=your_email@gmail.com
-SMTP_PASSWORD=your_app_password 
-FROM_NAME="Prime Health"
-
-# CLOUDINARY (Optional - for profile pictures)
-CLOUDINARY_CLOUD_NAME=your_cloud_name
-CLOUDINARY_API_KEY=your_api_key
-CLOUDINARY_API_SECRET=your_api_secret
-```
-
-Start the backend server:
-```bash
-npm start
-# or for development
+cp .env.example .env
 npm run dev
 ```
 
-### 2. Frontend Setup
+Update `MONGO_URI` and `JWT_SECRET` in `.env`. SMTP and Cloudinary settings are optional.
+
+### Frontend
 
 ```bash
 cd frontend
 npm install
-```
-
-Start the frontend:
-```bash
 npm run dev
 ```
 
-Open your browser at `http://localhost:5173`
-
----
-
-## 🔑 Testing Instructions
-
-### A. Hospital Self-Registration
-1. Go to the app and click **"Register Here"**
-2. Fill in all details (Hospital Name, Admin Email, License Number)
-3. Check the Admin Email for auto-generated credentials
-
-### B. Core Operations
-1. **Login** using the Admin Email and Temporary Password
-2. **Dashboard:** Verify statistics loading from API
-3. **Patients:** Add a new patient using the modal
-4. **Prescriptions:** Create prescription and test PDF download
-5. **Appointments:** Book appointments with conflict checking
-6. **Staff Mangement(Admin only):** Admin can manage staff like Add Doctors, Nurse, Receptionist etc
-
----
+Open `http://localhost:5173`.
 
 ## 📁 Project Structure
 
 ```
 Prime-Health/
-├── backend/                 # Node.js API server
-│   ├── src/
-│   │   ├── controllers/     # Route controllers
-│   │   ├── models/         # MongoDB models
-│   │   ├── routes/         # API routes
-│   │   ├── middlewares/    # Custom middlewares
-│   │   ├── config/         # Configuration files
-│   │   └── utils/          # Utility functions
-│   ├── .env                # Environment variables
-│   └── package.json
-├── frontend/               # React.js application
-│   ├── src/
-│   │   ├── components/     # Reusable components
-│   │   ├── pages/          # Page components
-│   │   ├── api/           # API configurations
-│   │   ├── redux/         # Redux store
-│   │   └── assets/        # Static assets
-│   └── package.json
-└── README.md
+├── backend/
+│   ├── server.js
+│   └── src/
+│       ├── config/        # Database, tenant and upload configuration
+│       ├── controllers/
+│       ├── middlewares/   # Authentication, roles and error handling
+│       ├── models/
+│       ├── routes/
+│       └── utils/
+└── frontend/
+    └── src/
+        ├── api/
+        ├── components/
+        ├── pages/
+        ├── redux/
+        └── utils/
 ```
-
----
-
-## 🔐 Security Features
-
-- **JWT Authentication:** Secure token-based authentication
-- **Role-Based Access Control:** Granular permissions per role
-- **Multi-Tenant Data Isolation:** Separate database per hospital
-- **Password Hashing:** Bcryptjs for secure password storage
-- **Input Validation:** Comprehensive validation on all inputs
-- **CORS Protection:** Configured for production domains
-
----
 
 ## 📊 API Endpoints
 
-### Authentication
-- `POST /api/auth/login` - User login
-- `POST /api/hospitals/register` - Hospital registration
+### Authentication and Hospitals
+- `POST /api/auth/login`
+- `GET /api/auth/me`
+- `POST /api/auth/forgotpassword`
+- `PUT /api/auth/resetpassword/:resettoken`
+- `POST /api/hospitals/register`
+- `GET /api/hospitals/me`
 
-### Dashboard
-- `GET /api/dashboard/stats` - Dashboard statistics
-- `GET /api/dashboard/chart` - Chart data
+### Staff
+- `GET /api/users`
+- `POST /api/users`
+- `PUT /api/users/:id`
+- `PUT /api/users/:id/photo`
 
 ### Patients
-- `GET /api/patients` - List patients
-- `POST /api/patients` - Create patient
-- `GET /api/patients/:id` - Get patient details
+- `GET /api/patients`
+- `POST /api/patients/register`
 
 ### Appointments
-- `GET /api/appointments` - List appointments
-- `POST /api/appointments/book` - Book appointment
+- `GET /api/appointments`
+- `POST /api/appointments/book`
+- `PUT /api/appointments/:id/status`
 
 ### Prescriptions
-- `GET /api/prescriptions` - List prescriptions
-- `POST /api/prescriptions` - Create prescription
-- `GET /api/prescriptions/:id/pdf` - Download PDF
+- `GET /api/prescriptions`
+- `POST /api/prescriptions`
+- `GET /api/prescriptions/:id/download`
+- `GET /api/prescription-templates`
+- `POST /api/prescription-templates`
+- `DELETE /api/prescription-templates/:id`
 
----
+### Dashboard
+- `GET /api/dashboard/stats`
+- `GET /api/dashboard/chart`
 
-## 🎨 UI/UX Features
+## 🚢 Deployment
 
-- **Responsive Design:** Mobile-first approach with Tailwind CSS
-- **Real-time Updates:** Live dashboard metrics
-- **Interactive Charts:** Data visualization with Recharts
-- **Modern Components:** Clean, professional interface
-- **Error Handling:** Comprehensive error states and messages
-- **Loading States:** Smooth loading indicators
-
----
-
-## 🚀 Deployment
-
-### Frontend (Vercel)
-1. Connect GitHub repository to Vercel
-2. Configure build settings: `npm run dev`
-
-### Backend (Render)
-1. Connect GitHub repository to Render
-2. Configure start command: `npm run dev`
-3. Add all environment variables from `.env`
-
----
-
-## 🙏 Acknowledgments
-
-- **MongoDB Atlas** for database hosting
-- **Vercel** for frontend deployment
-- **Render** for backend hosting
-- **Tailwind CSS** for styling framework
-- **Recharts** for data visualization
-
----
-
-## 📞 Support
-
-For support, please email at [support@primehealth.com] or create an issue in the GitHub repository.
-
+- **Frontend (Vercel):** root directory `frontend`, build command `npm run build`, output directory `dist`.
+- **Backend (Render):** root directory `backend`, start command `npm start`, with `MONGO_URI`, `JWT_SECRET` and `NODE_ENV=production`.

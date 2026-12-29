@@ -1,19 +1,23 @@
-import React, { useState, useEffect } from 'react';
-import axiosInstance from '../api/axiosConfig';
+import { useState, useEffect } from 'react';
+import { useSelector } from 'react-redux';
+import axiosInstance, { errorMessage } from '../api/axiosConfig';
+import { TIME_SLOTS, todayISO } from '../utils/roles';
 import { toast } from 'react-toastify';
 import { X, Loader2, Calendar, Clock, User, Stethoscope, FileText } from 'lucide-react';
 
-const BookAppointmentModal = ({ isOpen, onClose, onSuccess }) => {
-  if (!isOpen) return null;
+const BookAppointmentModal = ({ onClose, onSuccess }) => {
+  const { user } = useSelector((state) => state.auth);
+  const isDoctor = user?.role === 'DOCTOR';
+
 
   const [patients, setPatients] = useState([]);
   const [doctors, setDoctors] = useState([]);
-  const [loadingData, setLoadingData] = useState(false);
+  const [loadingData, setLoadingData] = useState(true);
   const [submitting, setSubmitting] = useState(false);
 
   const [formData, setFormData] = useState({
     patientId: '',
-    doctorId: '',
+    doctorId: isDoctor ? user._id : '',
     date: '',
     timeSlot: '',
     reason: ''
@@ -24,16 +28,12 @@ const BookAppointmentModal = ({ isOpen, onClose, onSuccess }) => {
     const fetchData = async () => {
       setLoadingData(true);
       try {
-        // Fetch Patients
-        const patientsRes = await axiosInstance.get('/patients');
+        const [patientsRes, doctorsRes] = await Promise.all([
+          axiosInstance.get('/patients'),
+          axiosInstance.get('/users', { params: { role: 'DOCTOR' } }),
+        ]);
         setPatients(patientsRes.data.data);
-
-        // Fetch Doctors 
-        // Note: Ideally backend should support filtering: /users?role=DOCTOR
-        // Here we fetch all and filter client-side just to be safe
-        const usersRes = await axiosInstance.get('/users'); 
-        const docList = usersRes.data.data ? usersRes.data.data.filter(u => u.role === 'DOCTOR') : [];
-        setDoctors(docList);
+        setDoctors(doctorsRes.data.data);
 
       } catch (error) {
         toast.error('Failed to load patients or doctors list');
@@ -60,7 +60,7 @@ const BookAppointmentModal = ({ isOpen, onClose, onSuccess }) => {
       onSuccess(); // Refresh list
       onClose();
     } catch (error) {
-      const msg = error.response?.data?.message || 'Booking failed';
+      const msg = errorMessage(error, 'Booking failed');
       toast.error(msg);
     } finally {
       setSubmitting(false);
@@ -68,7 +68,7 @@ const BookAppointmentModal = ({ isOpen, onClose, onSuccess }) => {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50 backdrop-blur-sm p-4 transition-opacity">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4 transition-opacity">
       <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg md:max-w-xl overflow-hidden flex flex-col max-h-[90vh]">
         
         {/* Header */}
@@ -120,6 +120,7 @@ const BookAppointmentModal = ({ isOpen, onClose, onSuccess }) => {
                   <select
                     name="doctorId"
                     required
+                    disabled={isDoctor}
                     className="w-full pl-9 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-teal-500 bg-white"
                     value={formData.doctorId}
                     onChange={handleChange}
@@ -127,7 +128,7 @@ const BookAppointmentModal = ({ isOpen, onClose, onSuccess }) => {
                     <option value="">-- Choose Doctor --</option>
                     {doctors.map(d => (
                       <option key={d._id} value={d._id}>
-                        Dr. {d.firstName} {d.lastName}
+                        Dr. {d.firstName} {d.lastName}{d.department ? ` (${d.department})` : ''}
                       </option>
                     ))}
                   </select>
@@ -142,6 +143,7 @@ const BookAppointmentModal = ({ isOpen, onClose, onSuccess }) => {
                     type="date"
                     name="date"
                     required
+                    min={todayISO()}
                     className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-teal-500"
                     value={formData.date}
                     onChange={handleChange}
@@ -153,15 +155,16 @@ const BookAppointmentModal = ({ isOpen, onClose, onSuccess }) => {
                   <label className="block text-sm font-medium text-gray-700 mb-1">Time Slot</label>
                   <div className="relative">
                     <Clock className="absolute left-3 top-2.5 h-4 w-4 text-gray-400" />
-                    <input
-                      type="text"
+                    <select
                       name="timeSlot"
                       required
-                      placeholder="e.g. 10:00 AM"
-                      className="w-full pl-9 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-teal-500"
+                      className="w-full pl-9 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-teal-500 bg-white"
                       value={formData.timeSlot}
                       onChange={handleChange}
-                    />
+                    >
+                      <option value="">-- Choose Time --</option>
+                      {TIME_SLOTS.map((slot) => <option key={slot} value={slot}>{slot}</option>)}
+                    </select>
                   </div>
                 </div>
               </div>
@@ -199,7 +202,7 @@ const BookAppointmentModal = ({ isOpen, onClose, onSuccess }) => {
                   }`}
                 >
                   {submitting ? <Loader2 className="animate-spin h-4 w-4 mr-2" /> : null}
-                  {submitting ? 'Confirm Booking' : 'Confirm Booking'}
+                  {submitting ? 'Booking...' : 'Confirm Booking'}
                 </button>
               </div>
             </form>

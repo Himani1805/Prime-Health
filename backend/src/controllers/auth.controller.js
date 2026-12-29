@@ -1,5 +1,25 @@
+const crypto = require('crypto');
 const User = require('../models/user.model.js');
+const Hospital = require('../models/hospital.model.js');
 const generateToken = require('../utils/generateToken');
+const sendEmail = require('../utils/sendEmail');
+const { frontendUrl } = require('../utils/origins.js');
+const { httpError, text } = require('../utils/helpers.js');
+
+const publicUser = async (user) => {
+  const hospital = await Hospital.findOne({ tenantId: user.tenantId }, 'name').lean();
+  return {
+    _id: user._id,
+    firstName: user.firstName,
+    lastName: user.lastName,
+    email: user.email,
+    role: user.role,
+    tenantId: user.tenantId,
+    department: user.department,
+    profilePicture: user.profilePicture,
+    hospitalName: hospital?.name || '',
+  };
+};
 
 /**
  * @desc    Auth user & get token
@@ -8,49 +28,18 @@ const generateToken = require('../utils/generateToken');
  */
 exports.loginUser = async (req, res, next) => {
   try {
-    const { email, password } = req.body;
-
-    if (!email || !password) {
-        const error = new Error('Please provide an email and password');
-        error.statusCode = 400;
-        throw error;
-    }
+    const email = text(req.body?.email).toLowerCase();
+    const password = typeof req.body?.password === 'string' ? req.body.password : '';
+    if (!email || !password) throw httpError('Please provide an email and password');
 
     const user = await User.findOne({ email }).select('+password');
-
-    if (!user) {
-        const error = new Error('Invalid credentials');
-        error.statusCode = 401;
-        throw error;
-    }
-
-    const isMatch = await user.matchPassword(password);
-
-    if (!isMatch) {
-        const error = new Error('Invalid credentials');
-        error.statusCode = 401;
-        throw error;
-    }
-
-    if (user.status !== 'ACTIVE') {
-        const error = new Error('Your account is inactive.');
-        error.statusCode = 403;
-        throw error;
-    }
-
-    const token = generateToken(user._id, user.role, user.tenantId);
+    if (!user || !(await user.matchPassword(password))) throw httpError('Invalid credentials', 401);
+    if (user.status !== 'ACTIVE') throw httpError('Your account is inactive.', 403);
 
     res.status(200).json({
       success: true,
-      token,
-      user: {
-        _id: user._id,
-        firstName: user.firstName,
-        lastName: user.lastName,
-        email: user.email,
-        role: user.role,
-        tenantId: user.tenantId,
-      },
+      token: generateToken(user._id, user.role, user.tenantId),
+      user: await publicUser(user),
     });
   } catch (error) {
     next(error);
@@ -64,28 +53,11 @@ exports.loginUser = async (req, res, next) => {
  */
 exports.getMe = async (req, res, next) => {
   try {
-    // req.user is already fetched by the 'protect' middleware
-    // We return it to the client to confirm session validity
-    res.status(200).json({
-      success: true,
-      data: req.user,
-    });
+    res.status(200).json({ success: true, data: await publicUser(req.user) });
   } catch (error) {
     next(error);
   }
 };
-
-
-
-
-
-
-
-
-
-
-const crypto = require('crypto');
-const sendEmail = require('../utils/sendEmail');
 
 /**
  * @desc    Forgot Password
@@ -94,44 +66,29 @@ const sendEmail = require('../utils/sendEmail');
  */
 exports.forgotPassword = async (req, res, next) => {
   try {
-    const user = await User.findOne({ email: req.body.email });
+    const email = text(req.body?.email).toLowerCase();
+    if (!email) throw httpError('Please provide an email');
 
-    if (!user) {
-      const error = new Error('There is no user with that email');
-      error.statusCode = 404;
-      throw error;
-    }
+    const user = await User.findOne({ email });
+    if (!user) throw httpError('There is no user with that email', 404);
 
-    // Get reset token
     const resetToken = user.getResetPasswordToken();
-
     await user.save({ validateBeforeSave: false });
 
-    // Create reset url
-    const resetUrl = `${req.protocol}://${req.get(
-      'host'
-    )}/api/auth/resetpassword/${resetToken}`;
-
-    const message = `You are receiving this email because you (or someone else) has requested the reset of a password. Please make a PUT request to: \n\n ${resetUrl}`;
-
+    const resetUrl = `${frontendUrl}/reset-password/${resetToken}`;
     try {
       await sendEmail({
         email: user.email,
-        subject: 'Password Reset Token',
-        message,
+        subject: 'Prime Health - Reset your password',
+        message: `We received a request to reset your Prime Health password.\n\nOpen this link to choose a new password (valid for 10 minutes):\n${resetUrl}\n\nIf you did not request this, you can ignore this email.`,
       });
-
       res.status(200).json({ success: true, data: 'Email sent' });
     } catch (err) {
-      console.log(err);
+      console.error('Reset email failed:', err.message);
       user.resetPasswordToken = undefined;
       user.resetPasswordExpire = undefined;
-
       await user.save({ validateBeforeSave: false });
-
-      const error = new Error('Email could not be sent');
-      error.statusCode = 500;
-      throw error;
+      throw httpError('We could not send a reset email to this address.', 503);
     }
   } catch (error) {
     next(error);
@@ -145,42 +102,22 @@ exports.forgotPassword = async (req, res, next) => {
  */
 exports.resetPassword = async (req, res, next) => {
   try {
-    // Get hashed token
-    const resetPasswordToken = crypto
-      .createHash('sha256')
-      .update(req.params.resettoken)
-      .digest('hex');
+    const password = typeof req.body?.password === 'string' ? req.body.password : '';
+    if (password.length < 6) throw httpError('Password must be at least 6 characters');
 
-    const user = await User.findOne({
-      resetPasswordToken,
-      resetPasswordExpire: { $gt: Date.now() },
-    });
+    const resetPasswordToken = crypto.createHash('sha256').update(req.params.resettoken).digest('hex');
+    const user = await User.findOne({ resetPasswordToken, resetPasswordExpire: { $gt: Date.now() } });
+    if (!user) throw httpError('This reset link is invalid or has expired');
 
-    if (!user) {
-      const error = new Error('Invalid token');
-      error.statusCode = 400;
-      throw error;
-    }
-
-    // Set new password
-    user.password = req.body.password;
+    user.password = password;
     user.resetPasswordToken = undefined;
     user.resetPasswordExpire = undefined;
     await user.save();
 
-    const token = generateToken(user._id, user.role, user.tenantId);
-
     res.status(200).json({
       success: true,
-      token,
-      user: {
-        _id: user._id,
-        firstName: user.firstName,
-        lastName: user.lastName,
-        email: user.email,
-        role: user.role,
-        tenantId: user.tenantId,
-      },
+      token: generateToken(user._id, user.role, user.tenantId),
+      user: await publicUser(user),
     });
   } catch (error) {
     next(error);

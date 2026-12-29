@@ -12,6 +12,18 @@ import {
 } from 'lucide-react';
 import RecentActivity from '../components/RecentActivity';
 
+const StatCard = ({ title, value, icon: Icon, color, bgColor }) => (
+  <div className="bg-white p-4 md:p-5 rounded-2xl shadow-sm border border-gray-100 flex items-center justify-between gap-2 transition hover:shadow-md">
+    <div className="min-w-0">
+      <p className="text-xs md:text-sm font-medium text-gray-500 mb-1">{title}</p>
+      <h3 className="text-2xl md:text-3xl font-bold text-gray-800">{value}</h3>
+    </div>
+    <div className={`p-2.5 md:p-3 rounded-full shrink-0 ${bgColor} ${color}`}>
+      <Icon className="h-5 w-5" />
+    </div>
+  </div>
+);
+
 const Dashboard = () => {
   const { user } = useSelector((state) => state.auth);
   const [stats, setStats] = useState({
@@ -57,22 +69,11 @@ const Dashboard = () => {
     );
   }
 
-  const StatCard = ({ title, value, icon: Icon, color, bgColor }) => (
-    <div className="bg-white p-4 md:p-6 rounded-2xl shadow-sm border border-gray-100 flex items-center justify-between transition hover:shadow-md">
-      <div>
-        <p className="text-xs md:text-sm font-medium text-gray-500 mb-1">{title}</p>
-        <h3 className="text-2xl md:text-3xl font-bold text-gray-800">{value}</h3>
-      </div>
-      <div className={`p-3 md:p-4 rounded-full ${bgColor} ${color}`}>
-        <Icon className="h-5 w-5 md:h-6 md:w-6" />
-      </div>
-    </div>
-  );
 
   const isDoctor = user?.role === 'DOCTOR';
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       <div className="bg-teal-600 text-white p-4 md:p-6 lg:p-8 rounded-2xl md:rounded-3xl shadow-lg relative overflow-hidden">
         <div className="relative z-10">
           <h1 className="text-xl md:text-2xl lg:text-3xl font-bold mb-2">
@@ -87,7 +88,7 @@ const Dashboard = () => {
         <div className="absolute right-0 top-0 h-full w-1/3 bg-white opacity-10 transform skew-x-12 hidden md:block"></div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+      <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 md:gap-6">
         <StatCard
           title={isDoctor ? "My Patients" : "Total Patients"}
           value={stats.totalPatients}
@@ -118,11 +119,11 @@ const Dashboard = () => {
         />
       </div>
 
-      <div className="flex flex-col lg:flex-row gap-6 lg:gap-6">
-        <div className="flex-1 lg:flex-none lg:w-2/3 h-[400px] lg:h-[450px]">
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
+        <div className="xl:col-span-2 h-[400px] xl:h-[450px] min-w-0">
           <DashboardChart />
         </div>
-        <div className="flex-1 lg:flex-none lg:w-1/3 h-[400px] lg:h-[450px]">
+        <div className="h-[400px] xl:h-[450px] min-w-0">
           <RecentActivity activities={recentActivity} />
         </div>
       </div>

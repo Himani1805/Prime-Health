@@ -1,19 +1,12 @@
-const express = require("express");
+const express = require('express');
 const hospitalRouter = express.Router();
-const { registerHospital } = require("../controllers/hospital.controller.js");
-const { protect, authorize } = require("../middlewares/auth.middleware.js");
+const { registerHospital, getMyHospital } = require('../controllers/hospital.controller.js');
+const { protect } = require('../middlewares/auth.middleware.js');
 
 // Route: POST /api/hospitals/register (Public - No auth required)
-hospitalRouter.post("/register", registerHospital);
+hospitalRouter.post('/register', registerHospital);
 
-// Protected routes below
-hospitalRouter.get(
-  "/:id",
-  protect,
-  authorize("HOSPITAL_ADMIN", 'SUPER_ADMIN'),
-  (req, res) => {
-    // Get hospital details
-  }
-);
+// Route: GET /api/hospitals/me - the logged-in user's hospital
+hospitalRouter.get('/me', protect, getMyHospital);
 
 module.exports = hospitalRouter;

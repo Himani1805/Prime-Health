@@ -1,19 +1,26 @@
+const { isHosted } = require('../utils/origins.js');
+
 const errorHandler = (err, req, res, next) => {
-  // Log the error stack for debugging (server-side only)
-  console.error(err.stack);
+  let statusCode = err.statusCode || 500;
+  let message = err.message || 'Server Error';
 
-  // Use the status code set in the error, or default to 500
-  const statusCode = err.statusCode || 500;
-  
-  // Use the message set in the error, or default to 'Server Error'
-  const message = err.message || 'Server Error';
+  if (err.name === 'ValidationError') {
+    statusCode = 400;
+    message = Object.values(err.errors).map((e) => e.message).join(', ');
+  } else if (err.name === 'CastError') {
+    statusCode = 400;
+    message = `Invalid value for ${err.path}`;
+  } else if (err.code === 11000) {
+    statusCode = 400;
+    message = `This ${Object.keys(err.keyValue || {})[0] || 'value'} is already in use`;
+  } else if (err.name === 'MulterError' || err.type === 'entity.parse.failed') {
+    statusCode = 400;
+  } else if (statusCode >= 500 && !err.statusCode) {
+    console.error(err.stack);
+    if (isHosted) message = 'Something went wrong. Please try again later.';
+  }
 
-  res.status(statusCode).json({
-    success: false,
-    message: message,
-    // in production, we might want to hide the stack trace
-    stack: process.env.NODE_ENV === 'production' ? null : err.stack, 
-  });
+  res.status(statusCode).json({ success: false, message });
 };
 
 module.exports = errorHandler;

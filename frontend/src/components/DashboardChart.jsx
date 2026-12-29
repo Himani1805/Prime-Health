@@ -25,14 +25,7 @@ const DashboardChart = () => {
         setGrowthRate(growthRate);
       } catch (error) {
         console.error('Failed to fetch chart data:', error);
-        setData([
-          { name: 'Jan', patients: 65, appointments: 40 },
-          { name: 'Feb', patients: 59, appointments: 45 },
-          { name: 'Mar', patients: 80, appointments: 90 },
-          { name: 'Apr', patients: 81, appointments: 70 },
-          { name: 'May', patients: 56, appointments: 60 },
-          { name: 'Jun', patients: 105, appointments: 120 },
-        ]);
+        setData([]);
       } finally {
         setLoading(false);
       }
@@ -53,8 +46,8 @@ const DashboardChart = () => {
   }
 
   return (
-    <div className="h-full bg-white p-6 rounded-2xl shadow-sm border border-gray-100 flex flex-col">
-      <div className="flex items-center justify-between mb-6 shrink-0">
+    <div className="h-full bg-white p-4 md:p-6 rounded-2xl shadow-sm border border-gray-100 flex flex-col">
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-4 shrink-0">
         <div>
           <h3 className="text-lg font-bold text-gray-800 flex items-center gap-2">
             <TrendingUp className="h-5 w-5 text-teal-600" />
@@ -68,11 +61,11 @@ const DashboardChart = () => {
         </span>
       </div>
 
-      <div className="flex-1 w-full min-h-[250px]">
+      <div className="flex-1 w-full min-h-0">
         <ResponsiveContainer width="100%" height="100%">
           <AreaChart
             data={data}
-            margin={{ top: 10, right: 10, left: 0, bottom: 0 }}
+            margin={{ top: 10, right: 10, left: -20, bottom: 0 }}
           >
             <defs>
               <linearGradient id="colorPatients" x1="0" y1="0" x2="0" y2="1">
@@ -93,6 +86,7 @@ const DashboardChart = () => {
               dy={10}
             />
             <YAxis
+              allowDecimals={false}
               axisLine={false}
               tickLine={false}
               tick={{ fontSize: 12, fill: '#6b7280' }}

@@ -1,5 +1,7 @@
-import React, { useState, useEffect } from 'react';
-import axiosInstance from '../api/axiosConfig';
+import { useState, useEffect } from 'react';
+import { useSelector } from 'react-redux';
+import axiosInstance, { errorMessage } from '../api/axiosConfig';
+import { can } from '../utils/roles';
 import { toast } from 'react-toastify';
 import AddPatientModal from '../components/AddPatientModal';
 import {
@@ -13,7 +15,8 @@ import {
 
 const Patients = () => {
   const [patients, setPatients] = useState([]);
-  const [loading, setLoading] = useState(false);
+  const { user } = useSelector((state) => state.auth);
+  const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
 
@@ -28,10 +31,10 @@ const Patients = () => {
   const fetchPatients = async (search = '') => {
     setLoading(true);
     try {
-      const response = await axiosInstance.get(`/patients?search=${search}`);
+      const response = await axiosInstance.get('/patients', { params: { search } });
       setPatients(response.data.data);
     } catch (error) {
-      const msg = error.response?.data?.message || 'Failed to fetch patients';
+      const msg = errorMessage(error, 'Failed to fetch patients');
       toast.error(msg);
       console.error(error);
     } finally {
@@ -42,7 +45,7 @@ const Patients = () => {
   useEffect(() => {
     const delayDebounceFn = setTimeout(() => {
       fetchPatients(searchTerm);
-    }, 500);
+    }, searchTerm ? 350 : 0);
 
     return () => clearTimeout(delayDebounceFn);
   }, [searchTerm]);
@@ -55,13 +58,15 @@ const Patients = () => {
           <p className="text-gray-500 text-sm">View and manage registered patients</p>
         </div>
 
-        <button
-          className="bg-teal-600 hover:bg-teal-700 text-white px-4 py-2 rounded-lg flex items-center gap-2 transition-colors shadow-sm"
-          onClick={() => setIsModalOpen(true)}
-        >
-          <Plus className="h-4 w-4" />
-          Add New Patient
-        </button>
+        {can(user, 'addPatient') && (
+          <button
+            className="bg-teal-600 hover:bg-teal-700 text-white px-4 py-2 rounded-lg flex items-center gap-2 transition-colors shadow-sm"
+            onClick={() => setIsModalOpen(true)}
+          >
+            <Plus className="h-4 w-4" />
+            Add New Patient
+          </button>
+        )}
       </div>
 
       <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-100">
@@ -89,7 +94,7 @@ const Patients = () => {
                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider whitespace-nowrap">Contact</th>
                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider whitespace-nowrap">Age / Gender</th>
                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider whitespace-nowrap">Type</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider whitespace-nowrap">Tenant ID</th>
+                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider whitespace-nowrap">Department</th>
                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider whitespace-nowrap">Date Added</th>
               </tr>
             </thead>
@@ -114,8 +119,12 @@ const Patients = () => {
                   <tr key={patient._id} className="hover:bg-gray-50 transition-colors">
                     <td className="px-6 py-4 whitespace-nowrap">
                       <div className="flex items-center">
-                        <div className="flex-shrink-0 h-10 w-10 bg-teal-100 rounded-full flex items-center justify-center text-teal-700">
-                          <User className="h-5 w-5" />
+                        <div className="shrink-0 h-10 w-10 bg-teal-100 rounded-full overflow-hidden flex items-center justify-center text-teal-700">
+                          {patient.profilePicture ? (
+                            <img src={patient.profilePicture} alt="" className="h-full w-full object-cover" />
+                          ) : (
+                            <User className="h-5 w-5" />
+                          )}
                         </div>
                         <div className="ml-4">
                           <div className="text-sm font-medium text-gray-900">{patient.name}</div>
@@ -130,7 +139,7 @@ const Patients = () => {
                       </div>
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap">
-                      <div className="text-sm text-gray-900">{calculateAge(patient.dateOfBirth)} Yrs</div>
+                      <div className="text-sm text-gray-900">{patient.dateOfBirth ? `${calculateAge(patient.dateOfBirth)} Yrs` : 'N/A'}</div>
                       <div className="text-xs text-gray-500 capitalize">{patient.gender}</div>
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap">
@@ -141,10 +150,8 @@ const Patients = () => {
                         {patient.patientType}
                       </span>
                     </td>
-                    <td className="px-6 py-4 whitespace-nowrap">
-                      <code className="text-xs bg-gray-100 px-2 py-1 rounded border border-gray-200 text-gray-600">
-                        {patient.tenantId?.substring(0, 8)}...
-                      </code>
+                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-700">
+                      {patient.department || '-'}
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
                       <div className="flex items-center">
@@ -160,14 +167,15 @@ const Patients = () => {
         </div>
       </div>
 
-      <AddPatientModal
-        isOpen={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
-        onSuccess={() => {
-          fetchPatients();
-          setIsModalOpen(false);
-        }}
-      />
+      {isModalOpen && (
+        <AddPatientModal
+          onClose={() => setIsModalOpen(false)}
+          onSuccess={() => {
+            fetchPatients(searchTerm);
+            setIsModalOpen(false);
+          }}
+        />
+      )}
     </div>
   );
 };

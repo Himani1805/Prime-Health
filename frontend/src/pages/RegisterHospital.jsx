@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import axiosInstance from '../api/axiosConfig';
+import axiosInstance, { errorMessage } from '../api/axiosConfig';
 import { toast } from 'react-toastify';
 import { 
   Building2, 
@@ -9,6 +9,7 @@ import {
   FileText, 
   MapPin, 
   Loader2, 
+  Lock,
   ArrowLeft 
 } from 'lucide-react';
 
@@ -18,7 +19,8 @@ const RegisterHospital = () => {
     address: '',
     contactNumber: '',
     adminEmail: '',
-    licenseNumber: ''
+    licenseNumber: '',
+    password: ''
   });
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
@@ -33,18 +35,11 @@ const RegisterHospital = () => {
 
     try {
       // API Call to Register Hospital
-      const response = await axiosInstance.post('/hospitals/register', formData);
-      
-      // Success Logic
-      toast.success('Registration Successful! Please check your email/login credentials.');
-      
-      // Navigate to Login after a short delay so user sees the success message
-      setTimeout(() => {
-        navigate('/login');
-      }, 2000);
-
+      await axiosInstance.post('/hospitals/register', formData);
+      toast.success('Hospital registered! Sign in with your admin email and password.');
+      navigate('/login');
     } catch (error) {
-      const msg = error.response?.data?.message || 'Registration Failed';
+      const msg = errorMessage(error, 'Registration Failed');
       toast.error(msg);
     } finally {
       setLoading(false);
@@ -118,7 +113,7 @@ const RegisterHospital = () => {
                     name="contactNumber"
                     required
                     className="pl-10 w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-teal-500"
-                    placeholder="+1 234 567 890"
+                    placeholder="+91 98765 43210"
                     value={formData.contactNumber}
                     onChange={handleChange}
                   />
@@ -137,6 +132,25 @@ const RegisterHospital = () => {
                     className="pl-10 w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-teal-500"
                     placeholder="LIC-2025-XXX"
                     value={formData.licenseNumber}
+                    onChange={handleChange}
+                  />
+                </div>
+              </div>
+
+              {/* Password */}
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Admin Password</label>
+                <div className="relative">
+                  <Lock className="absolute left-3 top-2.5 h-5 w-5 text-gray-400" />
+                  <input
+                    type="password"
+                    name="password"
+                    required
+                    minLength={6}
+                    autoComplete="new-password"
+                    className="pl-10 w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-teal-500"
+                    placeholder="At least 6 characters"
+                    value={formData.password}
                     onChange={handleChange}
                   />
                 </div>

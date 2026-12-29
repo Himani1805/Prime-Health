@@ -1,12 +1,17 @@
-import React, { useState, useEffect } from 'react';
-import axiosInstance from '../api/axiosConfig';
+import { useState, useEffect } from 'react';
+import { useSelector } from 'react-redux';
+import axiosInstance, { errorMessage } from '../api/axiosConfig';
+import { can } from '../utils/roles';
 import { toast } from 'react-toastify';
 import BookAppointmentModal from '../components/BookAppointmentModal';
 import { Calendar, Plus, Loader2, Clock, CheckCircle, XCircle } from 'lucide-react';
 
 const Appointments = () => {
   const [appointments, setAppointments] = useState([]);
-  const [loading, setLoading] = useState(false);
+  const { user } = useSelector((state) => state.auth);
+  const canManage = can(user, 'manageAppointments');
+  const [loading, setLoading] = useState(true);
+  const [filter, setFilter] = useState('All');
   const [isModalOpen, setIsModalOpen] = useState(false);
 
   // Fetch Appointments
@@ -34,9 +39,11 @@ const Appointments = () => {
       toast.success(`Appointment marked as ${status}`);
       fetchAppointments();
     } catch (error) {
-      toast.error('Failed to update status');
+      toast.error(errorMessage(error, 'Failed to update status'));
     }
   };
+
+  const visible = filter === 'All' ? appointments : appointments.filter((a) => a.status === filter);
 
   return (
     <div className="space-y-6">
@@ -46,13 +53,29 @@ const Appointments = () => {
           <h2 className="text-2xl font-bold text-gray-800">Appointments</h2>
           <p className="text-gray-500 text-sm">Manage patient visits and doctor schedules</p>
         </div>
-        <button
-          onClick={() => setIsModalOpen(true)}
-          className="bg-teal-600 hover:bg-teal-700 text-white px-4 py-2 rounded-lg flex items-center gap-2 transition-colors shadow-sm"
-        >
-          <Plus className="h-4 w-4" />
-          Book Appointment
-        </button>
+        {canManage && (
+          <button
+            onClick={() => setIsModalOpen(true)}
+            className="bg-teal-600 hover:bg-teal-700 text-white px-4 py-2 rounded-lg flex items-center gap-2 transition-colors shadow-sm"
+          >
+            <Plus className="h-4 w-4" />
+            Book Appointment
+          </button>
+        )}
+      </div>
+
+      <div className="flex flex-wrap gap-2">
+        {['All', 'Scheduled', 'Completed', 'Cancelled'].map((status) => (
+          <button
+            key={status}
+            onClick={() => setFilter(status)}
+            className={`px-3 py-1.5 rounded-full text-sm border transition-colors ${
+              filter === status ? 'bg-teal-600 border-teal-600 text-white' : 'bg-white border-gray-200 text-gray-600 hover:bg-gray-50'
+            }`}
+          >
+            {status}
+          </button>
+        ))}
       </div>
 
       {/* Appointments Table */}
@@ -78,20 +101,20 @@ const Appointments = () => {
                     </div>
                   </td>
                 </tr>
-              ) : appointments.length === 0 ? (
+              ) : visible.length === 0 ? (
                 <tr>
                   <td colSpan="5" className="px-6 py-10 text-center text-gray-500">
-                    No appointments scheduled yet.
+                    No appointments found.
                   </td>
                 </tr>
               ) : (
-                appointments.map((appt) => (
+                visible.map((appt) => (
                   <tr key={appt._id} className="hover:bg-gray-50 transition-colors">
                     <td className="px-6 py-4 whitespace-nowrap">
                       <div className="flex flex-col">
                         <span className="text-sm font-medium text-gray-900 flex items-center gap-2">
                           <Calendar className="h-3 w-3 text-gray-400" />
-                          {new Date(appt.appointmentDate).toLocaleDateString()}
+                          {new Date(appt.appointmentDate).toLocaleDateString(undefined, { timeZone: 'UTC' })}
                         </span>
                         <span className="text-xs text-gray-500 flex items-center gap-2 mt-1">
                           <Clock className="h-3 w-3 text-gray-400" />
@@ -129,7 +152,7 @@ const Appointments = () => {
                           {appt.status}
                         </span>
 
-                        {appt.status === 'Scheduled' && (
+                        {canManage && appt.status === 'Scheduled' && (
                           <div className="flex gap-1">
                             <button
                               onClick={() => handleStatusUpdate(appt._id, 'Completed')}
@@ -160,7 +183,6 @@ const Appointments = () => {
       {/* Modal */}
       {isModalOpen && (
         <BookAppointmentModal
-          isOpen={isModalOpen}
           onClose={() => setIsModalOpen(false)}
           onSuccess={() => {
             fetchAppointments();
