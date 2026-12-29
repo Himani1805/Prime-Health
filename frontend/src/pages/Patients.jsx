@@ -87,15 +87,15 @@ const Patients = () => {
       {/* Data Table with Horizontal Scroll */}
       <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="min-w-full divide-y divide-gray-200">
+          <table className="responsive-table min-w-full divide-y divide-gray-200">
             <thead className="bg-gray-50">
               <tr>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider whitespace-nowrap">Patient Info</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider whitespace-nowrap">Contact</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider whitespace-nowrap">Age / Gender</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider whitespace-nowrap">Type</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider whitespace-nowrap">Department</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider whitespace-nowrap">Date Added</th>
+                <th className="px-3 xl:px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider whitespace-nowrap">Patient Info</th>
+                <th className="px-3 xl:px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider whitespace-nowrap">Contact</th>
+                <th className="px-3 xl:px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider whitespace-nowrap">Age / Gender</th>
+                <th className="px-3 xl:px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider whitespace-nowrap">Type</th>
+                <th className="px-3 xl:px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider whitespace-nowrap">Department</th>
+                <th className="lg:hidden xl:table-cell px-3 xl:px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider whitespace-nowrap">Date Added</th>
               </tr>
             </thead>
             <tbody className="bg-white divide-y divide-gray-200">
@@ -117,7 +117,7 @@ const Patients = () => {
               ) : (
                 patients.map((patient) => (
                   <tr key={patient._id} className="hover:bg-gray-50 transition-colors">
-                    <td className="px-6 py-4 whitespace-nowrap">
+                    <td className="cell-full px-3 xl:px-4 py-4 whitespace-nowrap">
                       <div className="flex items-center">
                         <div className="shrink-0 h-10 w-10 bg-teal-100 rounded-full overflow-hidden flex items-center justify-center text-teal-700">
                           {patient.profilePicture ? (
@@ -132,17 +132,17 @@ const Patients = () => {
                         </div>
                       </div>
                     </td>
-                    <td className="px-6 py-4 whitespace-nowrap">
+                    <td data-label="Contact" className="px-3 xl:px-4 py-4 whitespace-nowrap">
                       <div className="flex items-center text-sm text-gray-700">
                         <Phone className="h-4 w-4 mr-2 text-gray-400" />
                         {patient.contactNumber}
                       </div>
                     </td>
-                    <td className="px-6 py-4 whitespace-nowrap">
+                    <td data-label="Age / Gender" className="px-3 xl:px-4 py-4 whitespace-nowrap">
                       <div className="text-sm text-gray-900">{patient.dateOfBirth ? `${calculateAge(patient.dateOfBirth)} Yrs` : 'N/A'}</div>
                       <div className="text-xs text-gray-500 capitalize">{patient.gender}</div>
                     </td>
-                    <td className="px-6 py-4 whitespace-nowrap">
+                    <td data-label="Type" className="px-3 xl:px-4 py-4 whitespace-nowrap">
                       <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${patient.patientType === 'IPD'
                           ? 'bg-purple-100 text-purple-800'
                           : 'bg-green-100 text-green-800'
@@ -150,10 +150,10 @@ const Patients = () => {
                         {patient.patientType}
                       </span>
                     </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-700">
+                    <td data-label="Department" className="px-3 xl:px-4 py-4 whitespace-nowrap text-sm text-gray-700">
                       {patient.department || '-'}
                     </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                    <td data-label="Date Added" className="lg:hidden xl:table-cell px-3 xl:px-4 py-4 whitespace-nowrap text-sm text-gray-500">
                       <div className="flex items-center">
                         <Calendar className="h-4 w-4 mr-2 text-gray-400" />
                         {new Date(patient.createdAt).toLocaleDateString()}

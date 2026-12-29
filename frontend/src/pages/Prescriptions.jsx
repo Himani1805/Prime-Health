@@ -91,15 +91,15 @@ const Prescriptions = () => {
       {/* Table */}
       <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="min-w-full divide-y divide-gray-200">
+          <table className="responsive-table min-w-full divide-y divide-gray-200">
             <thead className="bg-gray-50">
               <tr>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Date</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">RX ID</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Patient</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Doctor</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Notes</th>
-                <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Action</th>
+                <th className="px-3 xl:px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Date</th>
+                <th className="px-3 xl:px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">RX ID</th>
+                <th className="px-3 xl:px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Patient</th>
+                <th className="px-3 xl:px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Doctor</th>
+                <th className="lg:hidden xl:table-cell px-3 xl:px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Notes</th>
+                <th className="px-3 xl:px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Action</th>
               </tr>
             </thead>
             <tbody className="bg-white divide-y divide-gray-200">
@@ -118,25 +118,25 @@ const Prescriptions = () => {
               ) : (
                 prescriptions.map((rx) => (
                   <tr key={rx._id} className="hover:bg-gray-50 transition-colors">
-                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                    <td data-label="Date" className="px-3 xl:px-4 py-4 whitespace-nowrap text-sm text-gray-500">
                       <div className="flex items-center gap-2">
                         <Calendar className="h-4 w-4 text-gray-400" />
                         {new Date(rx.createdAt).toLocaleDateString()}
                       </div>
                     </td>
-                    <td className="px-6 py-4 whitespace-nowrap">
+                    <td data-label="RX ID" className="px-3 xl:px-4 py-4 whitespace-nowrap">
                       <code className="text-xs bg-gray-100 px-2 py-1 rounded border text-gray-700">{rx.prescriptionId}</code>
                     </td>
-                    <td className="px-6 py-4 whitespace-nowrap font-medium text-gray-900">
+                    <td className="cell-full cell-first px-3 xl:px-4 py-4 whitespace-nowrap font-medium text-gray-900">
                       {rx.patient?.name || 'Unknown'}
                     </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600">
+                    <td data-label="Doctor" className="px-3 xl:px-4 py-4 whitespace-nowrap text-sm text-gray-600">
                       Dr. {rx.doctor?.firstName || 'Unknown'} {rx.doctor?.lastName}
                     </td>
-                    <td className="px-6 py-4 text-sm text-gray-500 truncate max-w-xs">
+                    <td data-label="Notes" className="lg:hidden xl:table-cell cell-full px-3 xl:px-4 py-4 text-sm text-gray-500 lg:truncate lg:max-w-40 xl:max-w-56">
                       {rx.notes || '-'}
                     </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-right">
+                    <td className="cell-full px-3 xl:px-4 py-4 whitespace-nowrap text-right">
                       <button
                         onClick={() => handleDownload(rx._id, rx.patient?.name || 'Patient')}
                         disabled={downloadingId === rx._id}

@@ -81,14 +81,14 @@ const Appointments = () => {
       {/* Appointments Table */}
       <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="min-w-full divide-y divide-gray-200">
+          <table className="responsive-table min-w-full divide-y divide-gray-200">
             <thead className="bg-gray-50">
               <tr>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Date & Time</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Patient</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Doctor</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Reason</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
+                <th className="px-3 xl:px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Date & Time</th>
+                <th className="px-3 xl:px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Patient</th>
+                <th className="px-3 xl:px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Doctor</th>
+                <th className="px-3 xl:px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Reason</th>
+                <th className="px-3 xl:px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
               </tr>
             </thead>
             <tbody className="bg-white divide-y divide-gray-200">
@@ -110,7 +110,7 @@ const Appointments = () => {
               ) : (
                 visible.map((appt) => (
                   <tr key={appt._id} className="hover:bg-gray-50 transition-colors">
-                    <td className="px-6 py-4 whitespace-nowrap">
+                    <td data-label="Date & Time" className="px-3 xl:px-4 py-4 whitespace-nowrap">
                       <div className="flex flex-col">
                         <span className="text-sm font-medium text-gray-900 flex items-center gap-2">
                           <Calendar className="h-3 w-3 text-gray-400" />
@@ -122,11 +122,11 @@ const Appointments = () => {
                         </span>
                       </div>
                     </td>
-                    <td className="px-6 py-4 whitespace-nowrap">
+                    <td className="cell-full cell-first px-3 xl:px-4 py-4 whitespace-nowrap">
                       <div className="text-sm font-medium text-gray-900">{appt.patient?.name || 'Unknown'}</div>
                       <div className="text-xs text-gray-500">{appt.patient?.contactNumber}</div>
                     </td>
-                    <td className="px-6 py-4 whitespace-nowrap">
+                    <td data-label="Doctor" className="px-3 xl:px-4 py-4 whitespace-nowrap">
                       <div className="flex items-center">
                         <div className="h-8 w-8 rounded-full bg-blue-100 flex items-center justify-center text-blue-700 text-xs font-bold mr-2">
                           Dr
@@ -136,13 +136,13 @@ const Appointments = () => {
                         </span>
                       </div>
                     </td>
-                    <td className="px-6 py-4">
-                      <span className="text-sm text-gray-600 truncate max-w-xs block" title={appt.reason}>
+                    <td data-label="Reason" className="cell-full px-3 xl:px-4 py-4">
+                      <span className="text-sm text-gray-600 lg:truncate lg:max-w-40 xl:max-w-56 block" title={appt.reason}>
                         {appt.reason || '-'}
                       </span>
                     </td>
-                    <td className="px-6 py-4 whitespace-nowrap">
-                      <div className="flex items-center gap-2">
+                    <td data-label="Status" className="cell-full px-3 xl:px-4 py-4 whitespace-nowrap">
+                      <div className="flex flex-wrap items-center gap-2">
                         <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full items-center gap-1 ${appt.status === 'Scheduled' ? 'bg-green-100 text-green-800' :
                           appt.status === 'Cancelled' ? 'bg-red-100 text-red-800' :
                             'bg-gray-100 text-gray-800'

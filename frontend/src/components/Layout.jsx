@@ -12,18 +12,18 @@ const Layout = () => {
   return (
     <div className="min-h-screen bg-gray-50">
       {sidebarOpen && (
-        <div className="fixed inset-0 bg-black/50 z-30 md:hidden" onClick={() => setSidebarOpen(false)} />
+        <div className="fixed inset-0 bg-black/50 z-30 lg:hidden" onClick={() => setSidebarOpen(false)} />
       )}
 
       <Sidebar isOpen={sidebarOpen} setIsOpen={setSidebarOpen} />
 
-      <div className="md:ml-64 flex flex-col min-h-screen min-w-0">
+      <div className="lg:ml-56 xl:ml-64 flex flex-col min-h-screen min-w-0">
         <header className="h-16 bg-white border-b border-gray-200 flex items-center justify-between gap-2 px-4 md:px-8 sticky top-0 z-20 shadow-sm">
           <div className="flex items-center gap-2 md:gap-4 min-w-0">
             <button
               onClick={() => setSidebarOpen(!sidebarOpen)}
               aria-label="Toggle menu"
-              className="md:hidden p-2 text-gray-600 hover:text-gray-900 hover:bg-gray-100 rounded-lg transition-colors"
+              className="lg:hidden p-2 text-gray-600 hover:text-gray-900 hover:bg-gray-100 rounded-lg transition-colors"
             >
               {sidebarOpen ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
             </button>
